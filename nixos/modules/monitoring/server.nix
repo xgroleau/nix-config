@@ -203,8 +203,12 @@ in
                   }
                   {
                     alert = "Node90FullIn4H";
-                    expr = ''predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs"}[1h], 4*3600) <= 0'';
-                    for = "5m";
+                    expr = ''
+                      (node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|ramfs"}) < 0.20
+                      and predict_linear(node_filesystem_avail_bytes{fstype!~"tmpfs|ramfs"}[6h], 4*3600) < 0
+                      and node_filesystem_readonly{fstype!~"tmpfs|ramfs"} == 0
+                    '';
+                    for = "1h";
                     annotations = {
                       summary = "{{$labels.instance}}: Filesystem is running out of space in 4 hours.";
                       description = "{{$labels.instance}} device {{$labels.device}} on {{$labels.mountpoint}} is running out of space of in approx. 4 hours";
