@@ -49,7 +49,6 @@
       "nfs"
       "zfs"
     ];
-    kernelPackages = pkgs.linuxPackages_6_12;
     extraModulePackages = [ ];
     zfs.forceImportRoot = false;
     kernelParams = [ "zfs.zfs_arc_max=${toString (8 * 1024 * 1024 * 1024)}" ];
