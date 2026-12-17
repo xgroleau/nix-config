@@ -80,7 +80,7 @@ in
     virtualisation.oci-containers.containers = {
       immich-server = {
         autoStart = true;
-        image = "ghcr.io/imagegenius/immich:3.4.2@sha256:be41e1ed2f25f1c3cc91798402ea0c6bdd5acdb00a6195c57fec27c5c26b173d";
+        image = "ghcr.io/imagegenius/immich:3.4.3@sha256:6cf0264c38f9eef1f1de07d6510756ffad42e22f8dbc7270956838a00fa4b2d2";
         volumes = [
           "/etc/localtime:/etc/localtime:ro"
           "${cfg.configDir}:/config"
