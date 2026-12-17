@@ -15,10 +15,6 @@
   environment.systemPackages = with pkgs; [ nfs-utils ];
   boot = {
     initrd.availableKernelModules = [
-      "ip_tables"
-      "iptable_filter"
-      "iptable_nat"
-      "iptable_mangle"
       "nf_nat"
       "nf_conntrack"
       "x_tables"
