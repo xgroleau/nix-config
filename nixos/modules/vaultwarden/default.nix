@@ -67,14 +67,10 @@ in
       };
     };
 
-    systemd.tmpfiles.settings.vaultwarden = {
-      "${cfg.backupDir}" = {
-        d = {
-          mode = "0700";
-          user = config.users.users.vaultwarden.name;
-          group = config.users.groups.vaultwarden.name;
-        };
-      };
+    systemd.tmpfiles.settings."10-vaultwarden"."${cfg.backupDir}".d.mode = lib.mkForce "0700";
+    systemd.services.backup-vaultwarden = {
+      unitConfig.RequiresMountsFor = [ cfg.backupDir ];
+      serviceConfig.UMask = "0077";
     };
 
     modules.authentik.blueprints.vaultwarden = lib.mkIf config.modules.authentik.enable ''

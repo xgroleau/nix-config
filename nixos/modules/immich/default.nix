@@ -143,11 +143,25 @@ in
 
         environmentFiles = [ cfg.envFile ];
 
-        extraOptions = [ "--network=immich-bridge" ];
+        podman = lib.mkIf (containerBackendName == "podman") {
+          sdnotify = "healthy";
+        };
+        extraOptions = [
+          "--network=immich-bridge"
+          # The temporary server used during database initialization only listens on a Unix socket.
+          "--health-cmd=pg_isready -q -h 127.0.0.1 -U postgres -d immich"
+          "--health-interval=5s"
+          "--health-timeout=3s"
+          "--health-retries=12"
+        ];
       };
     };
 
     systemd = {
+      services.podman-immich-postgres = lib.mkIf (containerBackendName == "podman") {
+        serviceConfig.TimeoutStartSec = lib.mkForce "5min";
+      };
+
       # Backing up
       timers.immich-postgres-backup = {
         wantedBy = [ "timers.target" ];
@@ -161,18 +175,25 @@ in
       services.immich-postgres-backup = {
         description = "Creates a backup for the immich database";
         wantedBy = [ "multi-user.target" ];
-        path = with pkgs; [
-          containerBackend
-          gzip
-        ];
+        after = [ "${containerBackendName}-immich-postgres.service" ];
+        requires = [ "${containerBackendName}-immich-postgres.service" ];
+        unitConfig.RequiresMountsFor = [ cfg.backupDir ];
+        path = [ pkgs.gzip ];
 
         script = ''
-          ${containerBackend} exec -t immich-postgres pg_dumpall -c -U postgres | gzip > "${cfg.backupDir}/immich.sql.gz"
+          set -euo pipefail
+          backup=${lib.escapeShellArg "${cfg.backupDir}/immich.sql.gz"}
+          tmp=$(mktemp "$backup.XXXXXX")
+          trap 'rm -f -- "$tmp"' EXIT
+          ${containerBackend} exec immich-postgres pg_dumpall -c -U postgres | gzip > "$tmp"
+          gzip -t "$tmp"
+          mv -fT -- "$tmp" "$backup"
         '';
 
         serviceConfig = {
           User = "root";
           Type = "oneshot";
+          UMask = "0077";
         };
       };
 

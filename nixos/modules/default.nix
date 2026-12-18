@@ -15,7 +15,6 @@
     ./immich
     ./kdeconnect
     ./ntfy
-    ./firefly-iii
     ./ollama
     ./mealie
     ./media-server

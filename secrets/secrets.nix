@@ -27,14 +27,6 @@ with keys;
     users.xgroleau
     machines.sheogorath
   ];
-  "firefly-appkey.age".publicKeys = [
-    users.xgroleau
-    machines.sheogorath
-  ];
-  "firefly-importer-token.age".publicKeys = [
-    users.xgroleau
-    machines.sheogorath
-  ];
   "duckdns-token.age".publicKeys = [
     users.xgroleau
     machines.jyggalag

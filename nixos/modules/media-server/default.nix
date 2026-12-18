@@ -11,6 +11,14 @@ let
   backend = config.virtualisation.oci-containers.backend;
   delugeDir = "${cfg.dataDir}/deluge";
   gluetunDir = "${cfg.dataDir}/gluetun";
+  prowlarrBackupDir = "${cfg.backupDir}/prowlarr";
+  backupDirectory = user: {
+    d = {
+      inherit user;
+      inherit (config.users.users.${user}) group;
+      mode = "0700";
+    };
+  };
   sharedDirectory = user: {
     d = {
       inherit user group;
@@ -27,6 +35,11 @@ in
     dataDir = lib.mkOption {
       type = types.str;
       description = "Path where the data will be stored";
+    };
+
+    backupDir = lib.mkOption {
+      type = types.str;
+      description = "Parent directory for application backups.";
     };
 
     mediaDir = lib.mkOption {
@@ -48,6 +61,10 @@ in
   config = lib.mkIf cfg.enable {
     users.deterministicIds = {
       deluge.uid = 942;
+      prowlarr = {
+        uid = 944;
+        gid = 944;
+      };
       jellyfin = {
         uid = 968;
         gid = 968;
@@ -62,6 +79,13 @@ in
     users.groups.media = { };
     users.users.deluge = {
       inherit group;
+      isSystemUser = true;
+    };
+
+    # Prowlarr's backups live outside its systemd-managed state directory.
+    users.groups.prowlarr = { };
+    users.users.prowlarr = {
+      group = "prowlarr";
       isSystemUser = true;
     };
 
@@ -127,6 +151,12 @@ in
     };
 
     systemd.tmpfiles.settings.media-server = {
+      "${prowlarrBackupDir}" = backupDirectory "prowlarr";
+      "${prowlarrBackupDir}/scheduled" = backupDirectory "prowlarr";
+      "${cfg.backupDir}/radarr" = backupDirectory config.services.radarr.user;
+      "${cfg.backupDir}/sonarr" = backupDirectory config.services.sonarr.user;
+      "${cfg.backupDir}/readarr" = backupDirectory config.services.readarr.user;
+
       "${delugeDir}".d = {
         inherit group;
         mode = "0700";
@@ -220,7 +250,17 @@ in
       # Importers need group write access to hardlink downloads owned by Deluge.
       radarr.serviceConfig.UMask = lib.mkForce "0007";
       sonarr.serviceConfig.UMask = lib.mkForce "0007";
-      readarr.serviceConfig.UMask = lib.mkForce "0007";
+      readarr.serviceConfig = {
+        UMask = lib.mkForce "0007";
+        PrivateTmp = true;
+      };
+      prowlarr = {
+        unitConfig.RequiresMountsFor = [ prowlarrBackupDir ];
+        serviceConfig = {
+          ReadWritePaths = [ prowlarrBackupDir ];
+          UMask = "0077";
+        };
+      };
       jellyfin.serviceConfig = {
         UMask = lib.mkForce "0007";
         InaccessiblePaths = [ cfg.downloadDir ];

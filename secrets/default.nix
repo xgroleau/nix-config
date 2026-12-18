@@ -39,8 +39,6 @@ let
     gluetunEnv.file = ./gluetun-env.age;
     cloudflareXgroleau.file = ./cloudflare-xgroleau.age;
     duckdnsToken.file = ./duckdns-token.age;
-    fireflyAppKey.file = ./firefly-appkey.age;
-    fireflyImporterToken.file = ./firefly-importer-token.age;
     gmxPass.file = ./gmx-pass.age;
     immichEnv.file = ./immich-env.age;
     mealieEnv.file = ./mealie-env.age;
@@ -48,7 +46,6 @@ let
     ntfyEnv.file = ./ntfy-env.age;
     opencloudEnv.file = ./opencloud-env.age;
     paperlessNgxEnv.file = ./paperless-ngx-env.age;
-    stalwartEnv.file = ./stalwart-env.age;
     valheimPass.file = ./valheim-pass.age;
     vaultwardenEnv.file = ./vaultwarden-env.age;
   };

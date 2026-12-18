@@ -75,7 +75,6 @@ in
         email = "xavgroleau@gmail.com";
         reverseProxies = {
           "authentik.${domain}" = mkLocalHost config.modules.authentik.port;
-          "firefly.${domain}" = mkLocalHost config.modules.firefly-iii.port;
           "immich.${domain}" = mkLocalHost config.modules.immich.port;
           "jellyfin.${domain}" = mkLocalHost (config.services.jellyfin.port or 8096);
           "jellyseerr.${domain}" = mkLocalHost (config.services.seerr.port or 5055);
@@ -93,24 +92,6 @@ in
         };
       };
 
-      # firefly-iii = {
-      #   enable = true;
-      #   port = 12300;
-      #   exporterPort = 12301;
-      #   dataDir = "/vault/firefly-iii";
-      #   appUrl = "https://firefly.${domain}";
-      #   appKeyFile = config.age.secrets.fireflyAppKey.path;
-      #   importerTokenFile = config.age.secrets.fireflyImporterToken.path;
-      #   mail = {
-      #     enable = true;
-      #     host = "mail.gmx.com";
-      #     from = "sheogorath@gmx.com";
-      #     to = "xavgroleau@gmail.com";
-      #     username = "xavgroleau@gmx.com";
-      #     passwordFile = config.age.secrets.gmxPass.path;
-      #   };
-      # };
-
       immich = {
         enable = true;
         port = 10300;
@@ -125,6 +106,7 @@ in
       media-server = {
         enable = true;
         dataDir = "/data/media-server";
+        backupDir = "/data/backups";
         downloadDir = "/media/deluge-downloads";
         mediaDir = "/media/media";
         gluetunEnvFile = config.age.secrets.gluetunEnv.path;
@@ -232,12 +214,6 @@ in
         dataDir = "/data/paperless";
         consumptionDir = "/documents/paperless/consumption";
         envFile = config.age.secrets.paperlessNgxEnv.path;
-      };
-
-      stalwart = {
-        enable = false;
-        dataDir = "/vault/stalwart";
-        options.admin_password = config.age.secrets.stalwartEnv.path;
       };
 
       # valheim = {
