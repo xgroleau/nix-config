@@ -8,6 +8,7 @@
 
 let
   cfg = config.modules.authentik;
+  hostUsers = config.users;
 
   # Yaml directly to the nix store
   blueprintsDir = pkgs.runCommand "authentik-blueprints" { } (
@@ -104,8 +105,17 @@ in
     };
   };
 
-  # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
+    users.deterministicIds.authentik = {
+      uid = 941;
+      gid = 941;
+    };
+    users.users.authentik = {
+      isSystemUser = true;
+      group = "authentik";
+    };
+    users.groups.authentik = { };
+
     containers.authentik = {
       autoStart = true;
       ephemeral = true;
@@ -160,6 +170,14 @@ in
 
           networking.useHostResolvConf = true;
 
+          # DynamicUser reuses this account so the bind-mounted media keeps a stable owner.
+          users.users.authentik = {
+            inherit (hostUsers.users.authentik) uid group isSystemUser;
+          };
+          users.groups.authentik = {
+            inherit (hostUsers.groups.authentik) gid;
+          };
+
           systemd.services = {
             authentik-ldap.serviceConfig.Environment = [
               "AUTHENTIK_LISTEN__LDAP=0.0.0.0:${toString cfg.ldap.ldapPort}"
@@ -203,16 +221,10 @@ in
             };
           };
 
-          # Create the sub folder
-          systemd.tmpfiles.settings.authentik = {
-
-            "${cfg.dataDir}/postgres" = {
-              d = {
-                user = "postgres";
-                group = "postgres";
-                mode = "700";
-              };
-            };
+          systemd.tmpfiles.settings.authentik."${cfg.dataDir}/postgres".d = {
+            user = "postgres";
+            group = "postgres";
+            mode = "0700";
           };
 
           system.stateVersion = "23.11";
@@ -469,7 +481,7 @@ in
               kubernetes_json_patches: null
     '';
 
-    # Allow to write to backupdir
+    # PostgreSQL needs the same group on both sides of the bind mounts.
     users.users.postgres = lib.mkDefault {
       isSystemUser = true;
       group = "postgres";
@@ -479,28 +491,23 @@ in
       gid = config.ids.gids.postgres;
     };
 
-    # Create the folder if it doesn't exist
     systemd.tmpfiles.settings.authentik = {
-      "${cfg.dataDir}" = {
-        d = {
-          user = "root";
-          mode = "777";
-        };
+      "${cfg.dataDir}".d = {
+        user = "root";
+        group = "postgres";
+        mode = "0710";
       };
 
-      "${cfg.mediaDir}" = {
-        d = {
-          user = "root";
-          mode = "777";
-        };
+      "${cfg.mediaDir}".d = {
+        user = "authentik";
+        group = "authentik";
+        mode = "0700";
       };
 
-      "${cfg.backupDir}" = {
-        d = {
-          user = "postgres";
-          group = "postgres";
-          mode = "700";
-        };
+      "${cfg.backupDir}".d = {
+        user = "postgres";
+        group = "postgres";
+        mode = "0700";
       };
     };
   };
