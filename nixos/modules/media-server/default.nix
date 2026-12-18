@@ -52,10 +52,6 @@ in
         uid = 968;
         gid = 968;
       };
-      bazarr = {
-        uid = 967;
-        gid = 967;
-      };
       readarr = {
         uid = 966;
         gid = 966;
@@ -172,13 +168,6 @@ in
         openFirewall = cfg.openFirewall;
       };
 
-      bazarr = {
-        inherit group;
-        enable = true;
-        listenPort = 6767;
-        openFirewall = cfg.openFirewall;
-      };
-
       flaresolverr = {
         enable = true;
         port = 8191;
@@ -232,10 +221,6 @@ in
       radarr.serviceConfig.UMask = lib.mkForce "0007";
       sonarr.serviceConfig.UMask = lib.mkForce "0007";
       readarr.serviceConfig.UMask = lib.mkForce "0007";
-      bazarr.serviceConfig = {
-        UMask = "0007";
-        InaccessiblePaths = [ cfg.downloadDir ];
-      };
       jellyfin.serviceConfig = {
         UMask = lib.mkForce "0007";
         InaccessiblePaths = [ cfg.downloadDir ];
