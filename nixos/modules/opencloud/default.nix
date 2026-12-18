@@ -8,6 +8,11 @@
 
 let
   cfg = config.modules.opencloud;
+  owner = "${toString config.users.users.opencloud.uid}:${toString config.users.groups.opencloud.gid}";
+  directories = [
+    cfg.configDir
+    cfg.dataDir
+  ];
 
   containerBackendName = config.virtualisation.oci-containers.backend;
   containerBackend = pkgs."${containerBackendName}" + "/bin/" + containerBackendName;
@@ -78,6 +83,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    users.deterministicIds.opencloud = {
+      uid = 940;
+      gid = 940;
+    };
+    users.users.opencloud = {
+      isSystemUser = true;
+      group = "opencloud";
+    };
+    users.groups.opencloud = { };
+
+    systemd.services."${containerBackendName}-opencloud".unitConfig.RequiresMountsFor = directories;
 
     virtualisation.oci-containers = {
       containers = lib.mkMerge [
@@ -85,13 +101,14 @@ in
           opencloud = {
             autoStart = true;
             image = openCloudImage;
+            user = owner;
             ports = [ "${toString cfg.port}:9200" ];
             volumes = [
               "/etc/localtime:/etc/localtime:ro"
               "${cfg.configDir}:/etc/opencloud"
-              "${./csp.yaml}:/etc/opencloud/csp.yaml"
-              "${./proxy.yaml}:/etc/opencloud/proxy.yaml"
-              "${./app-registry.yaml}:/etc/opencloud/app-registry.yaml"
+              "${./csp.yaml}:/etc/opencloud/csp.yaml:ro"
+              "${./proxy.yaml}:/etc/opencloud/proxy.yaml:ro"
+              "${./app-registry.yaml}:/etc/opencloud/app-registry.yaml:ro"
               "${cfg.dataDir}:/var/lib/opencloud"
             ];
             dependsOn = [ "opencloud-tika" ];
@@ -220,20 +237,13 @@ in
       ++ lib.optional cfg.collabora.enable cfg.collabora.collaboraPort;
     };
 
-    systemd.tmpfiles.settings.opencloud = {
-      "${cfg.dataDir}" = {
-        d = {
-          mode = "0777";
-          user = "root";
-        };
+    systemd.tmpfiles.settings.opencloud = lib.genAttrs directories (_: {
+      d = {
+        mode = "0700";
+        user = "opencloud";
+        group = "opencloud";
       };
-      "${cfg.configDir}" = {
-        d = {
-          mode = "0777";
-          user = "root";
-        };
-      };
-    };
+    });
 
     modules.authentik.blueprints.opencloud = lib.mkIf config.modules.authentik.enable ''
       version: 1
