@@ -8,6 +8,15 @@
 let
   cfg = config.modules.media-server;
   group = "media";
+  backend = config.virtualisation.oci-containers.backend;
+  delugeDir = "${cfg.dataDir}/deluge";
+  gluetunDir = "${cfg.dataDir}/gluetun";
+  sharedDirectory = user: {
+    d = {
+      inherit user group;
+      mode = "2770";
+    };
+  };
 in
 {
   options.modules.media-server = with lib.types; {
@@ -38,6 +47,7 @@ in
 
   config = lib.mkIf cfg.enable {
     users.deterministicIds = {
+      deluge.uid = 942;
       jellyfin = {
         uid = 968;
         gid = 968;
@@ -53,6 +63,12 @@ in
       media.gid = 951;
     };
 
+    users.groups.media = { };
+    users.users.deluge = {
+      inherit group;
+      isSystemUser = true;
+    };
+
     virtualisation.oci-containers = {
       containers = {
         mediaserver-gluetun = {
@@ -66,7 +82,7 @@ in
             "58946:58946/udp"
           ];
           volumes = [
-            "${cfg.dataDir}/gluetun:/gluetun"
+            "${gluetunDir}:/gluetun"
           ];
           extraOptions = [
             "--cap-add=NET_ADMIN"
@@ -87,13 +103,13 @@ in
           # image = "linuxserver/deluge:2.2.0@sha256:9ec59d3d46e51240159e147aa7c54769573c5f7e30163b0f6a6818c9992c4f8c";
           image = "linuxserver/deluge:2.2.0-r1-ls364";
           volumes = [
-            "${cfg.dataDir}/deluge:/config"
+            "${delugeDir}:/config"
             "${cfg.downloadDir}:/downloads"
           ];
           environment = {
-            PUID = "0";
-            PGID = "0";
-            UMASK = "000";
+            PUID = toString config.users.users.deluge.uid;
+            PGID = toString config.users.groups.media.gid;
+            UMASK = "007";
           };
           extraOptions = [
             "--network=container:mediaserver-gluetun"
@@ -114,50 +130,39 @@ in
       ];
     };
 
-    # Create a directory for the container to properly start
     systemd.tmpfiles.settings.media-server = {
-      "${cfg.dataDir}/deluge" = {
-        d = {
-          inherit group;
-          mode = "0775";
-          user = "root";
-        };
+      "${delugeDir}".d = {
+        inherit group;
+        mode = "0700";
+        user = "deluge";
       };
-      "${cfg.mediaDir}/movies" = {
-        d = {
-          inherit group;
-          mode = "0775";
-          user = "root";
-        };
+      "${gluetunDir}".d = {
+        mode = "0700";
+        user = "root";
+        group = "root";
       };
-      "${cfg.mediaDir}/shows" = {
-        d = {
-          inherit group;
-          mode = "0775";
-          user = "root";
-        };
+
+      "${cfg.downloadDir}".d = {
+        inherit group;
+        mode = "2750";
+        user = "deluge";
       };
-      "${cfg.mediaDir}/books" = {
-        d = {
-          inherit group;
-          mode = "0775";
-          user = "root";
-        };
+      "${cfg.downloadDir}/completed" = sharedDirectory "deluge";
+      "${cfg.downloadDir}/incomplete".d = {
+        inherit group;
+        mode = "0700";
+        user = "deluge";
       };
-      "${cfg.downloadDir}" = {
-        d = {
-          inherit group;
-          mode = "0775";
-          user = "root";
-        };
+
+      "${cfg.mediaDir}".d = {
+        inherit group;
+        mode = "2750";
+        user = "root";
       };
-      "${cfg.dataDir}/gluetun" = {
-        d = {
-          inherit group;
-          mode = "0770";
-          user = "root";
-        };
-      };
+      "${cfg.mediaDir}/movies" = sharedDirectory config.services.radarr.user;
+      "${cfg.mediaDir}/shows" = sharedDirectory config.services.sonarr.user;
+      "${cfg.mediaDir}/books" = sharedDirectory config.services.readarr.user;
+      "${cfg.mediaDir}/audiobooks" = sharedDirectory "root";
     };
 
     services = {
@@ -216,29 +221,30 @@ in
       };
     };
 
-    # And overwrite prowlarr's default systemd unit to run with the correct user/group
-    systemd.services.prowlarr = {
-      serviceConfig = {
-        User = "prowlarr";
-        Group = group;
+    systemd.services = {
+      "${backend}-mediaserver-gluetun".unitConfig.RequiresMountsFor = [ gluetunDir ];
+      "${backend}-mediaserver-deluge".unitConfig.RequiresMountsFor = [
+        delugeDir
+        cfg.downloadDir
+      ];
+
+      # Importers need group write access to hardlink downloads owned by Deluge.
+      radarr.serviceConfig.UMask = lib.mkForce "0007";
+      sonarr.serviceConfig.UMask = lib.mkForce "0007";
+      readarr.serviceConfig.UMask = lib.mkForce "0007";
+      bazarr.serviceConfig = {
+        UMask = "0007";
+        InaccessiblePaths = [ cfg.downloadDir ];
+      };
+      jellyfin.serviceConfig = {
+        UMask = lib.mkForce "0007";
+        InaccessiblePaths = [ cfg.downloadDir ];
       };
     };
-
-    # Allow servcies for group write files (aka subtitles)
-    systemd.services.radarr.serviceConfig.UMask = lib.mkForce "0002";
-    systemd.services.sonarr.serviceConfig.UMask = lib.mkForce "0002";
-    systemd.services.readarr.serviceConfig.UMask = lib.mkForce "0002";
 
     users.users.jellyfin.extraGroups = [
       "render"
       "video"
-    ];
-    users.groups.media.members = with config.services; [
-      bazarr.user
-      radarr.user
-      readarr.user
-      sonarr.user
-      jellyfin.user
     ];
 
     modules.authentik.blueprints.media-server = lib.mkIf config.modules.authentik.enable ''
