@@ -57,6 +57,17 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    # DynamicUser reuses this account so persistent files keep a stable owner.
+    users.deterministicIds.mealie = {
+      uid = 943;
+      gid = 943;
+    };
+    users.users.mealie = {
+      group = "mealie";
+      isSystemUser = true;
+    };
+    users.groups.mealie = { };
+
     services.mealie = {
       enable = true;
       port = cfg.port;
@@ -68,25 +79,21 @@ in
         WEB_CONCURRENCY = "1";
       }
       // cfg.settings;
-
     };
 
-    # TODO: Until https://github.com/NixOS/nixpkgs/pull/309969 is merged
     systemd.services.mealie = {
+      unitConfig.RequiresMountsFor = [ cfg.dataDir ];
       serviceConfig = {
         ReadWritePaths = [ cfg.dataDir ];
         StateDirectory = lib.mkForce null;
+        UMask = "0077";
       };
-
     };
 
-    systemd.tmpfiles.settings.mealie = {
-      "${cfg.dataDir}" = {
-        d = {
-          mode = "0755";
-          user = "mealie";
-        };
-      };
+    systemd.tmpfiles.settings.mealie."${cfg.dataDir}".d = {
+      mode = "0700";
+      user = "mealie";
+      group = "mealie";
     };
 
     modules.authentik.blueprints.mealie = lib.mkIf config.modules.authentik.enable ''
