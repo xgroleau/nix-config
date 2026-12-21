@@ -11,7 +11,7 @@ let
     "/vault"
     "/documents"
     "/data/backups"
-    "/var/lib/jellyseerr"
+    "/data/media-server"
   ];
 in
 {

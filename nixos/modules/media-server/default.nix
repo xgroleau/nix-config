@@ -12,7 +12,7 @@ let
   delugeDir = "${cfg.dataDir}/deluge";
   gluetunDir = "${cfg.dataDir}/gluetun";
   prowlarrBackupDir = "${cfg.backupDir}/prowlarr";
-  backupDirectory = user: {
+  privateDirectory = user: {
     d = {
       inherit user;
       inherit (config.users.users.${user}) group;
@@ -65,6 +65,10 @@ in
         uid = 944;
         gid = 944;
       };
+      seerr = {
+        uid = 945;
+        gid = 945;
+      };
       jellyfin = {
         uid = 968;
         gid = 968;
@@ -82,10 +86,14 @@ in
       isSystemUser = true;
     };
 
-    # Prowlarr's backups live outside its systemd-managed state directory.
     users.groups.prowlarr = { };
     users.users.prowlarr = {
       group = "prowlarr";
+      isSystemUser = true;
+    };
+    users.groups.seerr = { };
+    users.users.seerr = {
+      group = "seerr";
       isSystemUser = true;
     };
 
@@ -150,12 +158,17 @@ in
       ];
     };
 
+    # Keep tmpfiles from resetting the bind mount source to root on activation.
+    systemd.tmpfiles.settings."10-prowlarr".${config.services.prowlarr.dataDir}.d =
+      lib.mkForce (privateDirectory "prowlarr").d;
+
     systemd.tmpfiles.settings.media-server = {
-      "${prowlarrBackupDir}" = backupDirectory "prowlarr";
-      "${prowlarrBackupDir}/scheduled" = backupDirectory "prowlarr";
-      "${cfg.backupDir}/radarr" = backupDirectory config.services.radarr.user;
-      "${cfg.backupDir}/sonarr" = backupDirectory config.services.sonarr.user;
-      "${cfg.backupDir}/readarr" = backupDirectory config.services.readarr.user;
+      "${config.services.seerr.configDir}" = privateDirectory "seerr";
+      "${prowlarrBackupDir}" = privateDirectory "prowlarr";
+      "${prowlarrBackupDir}/scheduled" = privateDirectory "prowlarr";
+      "${cfg.backupDir}/radarr" = privateDirectory config.services.radarr.user;
+      "${cfg.backupDir}/sonarr" = privateDirectory config.services.sonarr.user;
+      "${cfg.backupDir}/readarr" = privateDirectory config.services.readarr.user;
 
       "${delugeDir}".d = {
         inherit group;
@@ -196,6 +209,7 @@ in
       prowlarr = {
         enable = true;
         openFirewall = cfg.openFirewall;
+        dataDir = "${cfg.dataDir}/prowlarr";
       };
 
       flaresolverr = {
@@ -237,6 +251,7 @@ in
         enable = true;
         port = 5055;
         openFirewall = cfg.openFirewall;
+        configDir = "${cfg.dataDir}/seerr";
       };
     };
 
@@ -255,11 +270,20 @@ in
         PrivateTmp = true;
       };
       prowlarr = {
-        unitConfig.RequiresMountsFor = [ prowlarrBackupDir ];
+        unitConfig.RequiresMountsFor = [
+          "/var/lib/private/prowlarr"
+          prowlarrBackupDir
+        ];
         serviceConfig = {
           ReadWritePaths = [ prowlarrBackupDir ];
+          StateDirectoryMode = "0700";
           UMask = "0077";
         };
+      };
+      seerr.serviceConfig = {
+        ReadWritePaths = [ config.services.seerr.configDir ];
+        StateDirectory = lib.mkForce null;
+        UMask = "0077";
       };
       jellyfin.serviceConfig = {
         UMask = lib.mkForce "0007";
