@@ -106,8 +106,6 @@ in
             dataDir = cfg.dataDir;
             mediaDir = cfg.mediaDir;
             consumptionDir = cfg.consumptionDir;
-
-            consumptionDirIsPublic = true;
             database.createLocally = true;
             configureTika = true;
 
