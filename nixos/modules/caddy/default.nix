@@ -6,6 +6,14 @@
 
 let
   cfg = config.modules.caddy;
+  crowdsecEnabled = config.services.crowdsec.enable;
+  accessLogMode = "0640";
+  accessLogPath =
+    host:
+    let
+      name = lib.replaceStrings [ "/" " " ] [ "_" "_" ] host;
+    in
+    "${config.services.caddy.logDir}/access-${name}.log";
 in
 {
 
@@ -46,6 +54,11 @@ in
 
       virtualHosts = lib.mapAttrs (addr: target: {
         serverAliases = [ "www.${addr}" ];
+        logFormat = lib.mkIf crowdsecEnabled ''
+          output file ${accessLogPath addr} {
+            mode ${accessLogMode}
+          }
+        '';
         extraConfig = ''
           reverse_proxy ${target}
         '';
@@ -59,7 +72,16 @@ in
       ];
     };
 
+    # Caddy only picks up file mode changes when it reopens the log writer.
+    systemd.services.caddy.restartTriggers = lib.mkIf crowdsecEnabled [ accessLogMode ];
+
     systemd.tmpfiles.settings.caddy = {
+      # CrowdSec also opens logs left behind by retired virtual hosts.
+      ${accessLogPath "*"}.z = lib.mkIf crowdsecEnabled {
+        mode = accessLogMode;
+        group = config.services.caddy.group;
+      };
+
       "${cfg.dataDir}" = {
         d = {
           mode = "0750";

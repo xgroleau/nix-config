@@ -125,7 +125,8 @@ in
           };
         };
 
-        users.users.crowdsec.extraGroups = lib.mkIf caddyEnabled [ "caddy" ];
+        users.users.crowdsec.extraGroups = lib.mkIf caddyEnabled [ config.services.caddy.group ];
+        systemd.services.crowdsec.after = lib.mkIf caddyEnabled [ "caddy.service" ];
       })
 
       (lib.mkIf cfg.fail2ban.enable {
