@@ -272,6 +272,11 @@ in
       };
     };
 
+    systemd.services.cloudflare-dyndns = {
+      wants = [ "network-online.target" ];
+      after = [ "network-online.target" ];
+    };
+
     networking = {
       useDHCP = true;
       hostId = "819a6cd7";
