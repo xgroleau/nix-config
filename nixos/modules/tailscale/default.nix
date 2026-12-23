@@ -36,13 +36,15 @@ in
       extraUpFlags = cfg.extraUpFlags;
     };
 
-    preservation.preserveAt."/persist".directories = [
-      {
-        directory = "/var/lib/tailscale";
-        user = "root";
-        group = "root";
-        mode = "0700";
-      }
-    ];
+    preservation.preserveAt = lib.mkIf config.modules.preservation.enable {
+      "/persist".directories = [
+        {
+          directory = "/var/lib/tailscale";
+          user = "root";
+          group = "root";
+          mode = "0700";
+        }
+      ];
+    };
   };
 }

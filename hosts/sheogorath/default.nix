@@ -235,6 +235,8 @@ in
       };
     };
 
+    preservation.enable = true;
+
     services = {
 
       borgbackup.jobs."unraid" = {

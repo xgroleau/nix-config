@@ -4,7 +4,7 @@
   ...
 }:
 {
-  preservation.enable = true;
+  modules.preservation.enable = true;
 
   boot.initrd.systemd.services.rollback-root = {
     description = "Roll back rpool/root to @blank before mount";

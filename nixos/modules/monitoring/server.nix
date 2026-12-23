@@ -443,33 +443,35 @@ in
       };
     };
 
-    preservation.preserveAt."/persist".directories = [
-      {
-        directory = "/var/lib/grafana";
-        user = "grafana";
-        group = "grafana";
-        mode = "0750";
-      }
-      {
-        directory = "/var/lib/${config.services.prometheus.stateDir}";
-        user = "prometheus";
-        group = "prometheus";
-        mode = "0700";
-      }
-      {
-        directory = "/var/lib/loki";
-        user = "loki";
-        group = "loki";
-        mode = "0750";
-      }
-    ]
-    ++ lib.optionals cfg.alerting.enable [
-      {
-        directory = "/var/lib/private/alertmanager";
-        user = "root";
-        group = "root";
-        mode = "0700";
-      }
-    ];
+    preservation.preserveAt = lib.mkIf config.modules.preservation.enable {
+      "/persist".directories = [
+        {
+          directory = "/var/lib/grafana";
+          user = "grafana";
+          group = "grafana";
+          mode = "0750";
+        }
+        {
+          directory = "/var/lib/${config.services.prometheus.stateDir}";
+          user = "prometheus";
+          group = "prometheus";
+          mode = "0700";
+        }
+        {
+          directory = "/var/lib/loki";
+          user = "loki";
+          group = "loki";
+          mode = "0750";
+        }
+      ]
+      ++ lib.optionals cfg.alerting.enable [
+        {
+          directory = "/var/lib/private/alertmanager";
+          user = "root";
+          group = "root";
+          mode = "0700";
+        }
+      ];
+    };
   };
 }

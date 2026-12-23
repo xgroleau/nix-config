@@ -47,13 +47,15 @@ in
       };
     };
 
-    preservation.preserveAt."/persist".directories = [
-      {
-        directory = config.users.users.${cfg.username}.home;
-        user = cfg.username;
-        group = config.users.users.${cfg.username}.group;
-        mode = "0700";
-      }
-    ];
+    preservation.preserveAt = lib.mkIf config.modules.preservation.enable {
+      "/persist".directories = [
+        {
+          directory = config.users.users.${cfg.username}.home;
+          user = cfg.username;
+          group = config.users.users.${cfg.username}.group;
+          mode = "0700";
+        }
+      ];
+    };
   };
 }

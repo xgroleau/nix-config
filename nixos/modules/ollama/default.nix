@@ -45,13 +45,15 @@ in
     # storage lives at /var/lib/private/ollama (with /var/lib/ollama a
     # symlink). Persist the real path — bind-mounting /var/lib/ollama
     # itself races with systemd's symlink setup and breaks boot.
-    preservation.preserveAt."/persist".directories = [
-      {
-        directory = "/var/lib/private/ollama";
-        user = config.services.ollama.user;
-        group = config.services.ollama.group;
-        mode = "0700";
-      }
-    ];
+    preservation.preserveAt = lib.mkIf config.modules.preservation.enable {
+      "/persist".directories = [
+        {
+          directory = "/var/lib/private/ollama";
+          user = config.services.ollama.user;
+          group = config.services.ollama.group;
+          mode = "0700";
+        }
+      ];
+    };
   };
 }

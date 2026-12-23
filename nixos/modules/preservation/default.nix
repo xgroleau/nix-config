@@ -5,7 +5,11 @@
 }:
 
 {
-  config = lib.mkIf config.preservation.enable {
+  options.modules.preservation.enable = lib.mkEnableOption "system persistence under /persist and /state";
+
+  config = lib.mkIf config.modules.preservation.enable {
+    preservation.enable = true;
+
     boot.initrd.systemd.enable = true;
 
     services.openssh.hostKeys = [
