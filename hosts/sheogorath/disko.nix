@@ -128,6 +128,27 @@ _: {
             };
           };
 
+          services = {
+            type = "zfs_fs";
+            mountpoint = "/services";
+            options = {
+              mountpoint = "legacy";
+              atime = "off";
+              "com.sun:auto-snapshot" = "true";
+            };
+          };
+
+          backups = {
+            type = "zfs_fs";
+            mountpoint = "/backups";
+            options = {
+              mountpoint = "legacy";
+              atime = "off";
+              "com.sun:auto-snapshot" = "false";
+              "com.sun:auto-snapshot:daily" = "true";
+            };
+          };
+
           # Data frequently accessed data that doesn't require snapshots or atime
           # e.g. databases with a solid backup solution
           data = {
