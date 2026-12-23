@@ -7,12 +7,14 @@
 let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
+  servicesDir = "/services";
+  duplicatiDir = "/var/lib/duplicati";
   backupFolders = [
     "/vault"
     "/documents"
     "/data/backups"
-    "/data/media-server"
-  ];
+  ]
+  ++ map (path: "${servicesDir}${path}") config.modules.media-server.stateDirectories;
 in
 {
   imports = [
@@ -25,6 +27,8 @@ in
   config = {
     # Custom modules
     modules = {
+      preservation.servicesDir = servicesDir;
+
       home = {
         enable = true;
         username = "xgroleau";
@@ -235,7 +239,14 @@ in
       };
     };
 
-    preservation.enable = true;
+    preservation.preserveAt.${servicesDir}.directories = [
+      {
+        directory = duplicatiDir;
+        user = config.services.duplicati.user;
+        group = "duplicati";
+        mode = "0700";
+      }
+    ];
 
     services = {
 
@@ -272,9 +283,23 @@ in
       };
     };
 
-    systemd.services.cloudflare-dyndns = {
-      wants = [ "network-online.target" ];
-      after = [ "network-online.target" ];
+    systemd.services = {
+      duplicati.unitConfig = {
+        RequiresMountsFor = [
+          duplicatiDir
+          "/vault"
+          "/documents"
+          "/data/backups"
+        ];
+        AssertPathIsMountPoint = duplicatiDir;
+        AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
+      };
+
+      borgbackup-job-unraid.unitConfig.RequiresMountsFor = backupFolders;
+      cloudflare-dyndns = {
+        wants = [ "network-online.target" ];
+        after = [ "network-online.target" ];
+      };
     };
 
     networking = {

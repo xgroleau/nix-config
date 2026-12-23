@@ -6,6 +6,8 @@
 }:
 
 let
+  inherit (config.modules.preservation) servicesDir;
+  stateDir = "/var/lib/private/n8n";
   cfg = config.modules.n8n;
 in
 {
@@ -25,6 +27,24 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    preservation.preserveAt = lib.mkIf (servicesDir != null) {
+      ${servicesDir}.directories = [
+        {
+          directory = stateDir;
+          # systemd maps the dynamic user to nobody on the host.
+          user = "nobody";
+          group = "nogroup";
+          mode = "0755";
+        }
+      ];
+    };
+
+    systemd.services.n8n.unitConfig = lib.mkIf (servicesDir != null) {
+      RequiresMountsFor = [ stateDir ];
+      AssertPathIsMountPoint = stateDir;
+      AssertFileNotEmpty = "${stateDir}/.n8n/database.sqlite";
+    };
+
     services.n8n = {
       enable = true;
       openFirewall = cfg.openFirewall;

@@ -8,6 +8,9 @@
 
 let
   cfg = config.modules.security;
+  inherit (config.modules.preservation) servicesDir;
+  crowdsecDir = "/var/lib/crowdsec";
+  registrationDir = "/var/lib/crowdsec-firewall-bouncer-register";
   caddyEnabled = config.services.caddy.enable;
 in
 {
@@ -48,6 +51,43 @@ in
           gid = 989;
         };
 
+        preservation.preserveAt = lib.mkIf (servicesDir != null) {
+          ${servicesDir}.directories = [
+            {
+              directory = crowdsecDir;
+              user = "crowdsec";
+              group = "crowdsec";
+              mode = "0755";
+            }
+            {
+              directory = registrationDir;
+              user = "crowdsec";
+              group = "crowdsec";
+              mode = "0755";
+            }
+          ];
+        };
+
+        systemd.services.crowdsec.unitConfig = lib.mkIf (servicesDir != null) {
+          RequiresMountsFor = [ crowdsecDir ];
+          AssertPathIsMountPoint = crowdsecDir;
+          AssertFileNotEmpty = "${crowdsecDir}/state/local_api_credentials.yaml";
+        };
+        systemd.services.crowdsec-firewall-bouncer-register.unitConfig = lib.mkIf (servicesDir != null) {
+          RequiresMountsFor = [
+            registrationDir
+            crowdsecDir
+          ];
+          AssertPathIsMountPoint = registrationDir;
+          AssertFileNotEmpty = "${registrationDir}/api-key.cred";
+        };
+        systemd.services.crowdsec-firewall-bouncer.unitConfig.RequiresMountsFor =
+          lib.mkIf (servicesDir != null)
+            [
+              crowdsecDir
+              registrationDir
+            ];
+
         services.crowdsec = {
           enable = true;
           # TODO: re-enable once https://github.com/NixOS/nixpkgs/pull/446307 lands
@@ -64,7 +104,7 @@ in
           settings = {
             # TODO: drop once https://github.com/NixOS/nixpkgs/pull/446307 lands —
             # module currently fails to evaluate when this is null (the default).
-            lapi.credentialsFile = "/var/lib/crowdsec/state/local_api_credentials.yaml";
+            lapi.credentialsFile = "${crowdsecDir}/state/local_api_credentials.yaml";
             general.api.server.enable = true;
           };
 
