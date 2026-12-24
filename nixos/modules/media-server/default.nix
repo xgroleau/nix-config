@@ -7,7 +7,7 @@
 
 let
   cfg = config.modules.media-server;
-  inherit (config.modules.preservation) servicesDir;
+  preserveServices = config.modules.preservation.services.enable;
   inherit (config.services)
     jellyfin
     radarr
@@ -22,14 +22,12 @@ let
   prowlarrDir = "/var/lib/private/prowlarr";
   prowlarrBackupDir = "${cfg.backupDir}/prowlarr";
   privateDirectory = user: {
-    d = {
-      inherit user;
-      inherit (config.users.users.${user}) group;
-      mode = "0700";
-    };
+    inherit user;
+    inherit (config.users.users.${user}) group;
+    mode = "0700";
   };
-  stateDirectory = user: directory: (privateDirectory user).d // { inherit directory; };
-  directories = [
+  stateDirectory = user: directory: privateDirectory user // { inherit directory; };
+  stateDirectories = [
     (stateDirectory "deluge" delugeDir)
     (stateDirectory "root" gluetunDir)
     (stateDirectory "jellyfin" jellyfin.dataDir)
@@ -48,7 +46,7 @@ let
   # Starting with an empty bind mount would initialize a new library.
   requireState =
     directory: file:
-    lib.optionalAttrs (servicesDir != null) {
+    lib.optionalAttrs preserveServices {
       AssertPathIsMountPoint = directory;
       AssertFileNotEmpty = "${directory}/${file}";
     };
@@ -70,10 +68,8 @@ let
     serviceConfig.UMask = lib.mkForce "0007";
   };
   sharedDirectory = user: {
-    d = {
-      inherit user group;
-      mode = "2770";
-    };
+    inherit user group;
+    mode = "2770";
   };
 in
 {
@@ -82,10 +78,10 @@ in
 
     openFirewall = lib.mkEnableOption "Open the required ports in the firewall";
 
-    stateDirectories = lib.mkOption {
+    backupPaths = lib.mkOption {
       type = listOf path;
       readOnly = true;
-      description = "Service state directories included in media backups.";
+      description = "Paths to back up for the media services.";
     };
 
     dataDir = lib.mkOption {
@@ -115,14 +111,16 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    modules.media-server.stateDirectories = lib.catAttrs "directory" directories;
+    modules.media-server.backupPaths = map (
+      { directory, ... }: if preserveServices then "/services${directory}" else directory
+    ) stateDirectories;
 
-    preservation.preserveAt = lib.mkIf (servicesDir != null) {
-      ${servicesDir} = { inherit directories; };
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = stateDirectories;
     };
 
     # The service modules already create these mount points.
-    systemd.tmpfiles.settings.preservation = lib.mkIf (servicesDir != null) (
+    systemd.tmpfiles.settings.preservation = lib.mkIf preserveServices (
       lib.genAttrs [
         readarr.dataDir
         radarr.dataDir
@@ -233,45 +231,32 @@ in
     };
 
     systemd.tmpfiles.settings.media-server = {
-      "${seerr.configDir}" = privateDirectory "seerr";
-      "${prowlarrBackupDir}" = privateDirectory "prowlarr";
-      "${prowlarrBackupDir}/scheduled" = privateDirectory "prowlarr";
-      "${cfg.backupDir}/radarr" = privateDirectory radarr.user;
-      "${cfg.backupDir}/sonarr" = privateDirectory sonarr.user;
-      "${cfg.backupDir}/readarr" = privateDirectory readarr.user;
-
-      "${delugeDir}".d = {
-        inherit group;
-        mode = "0700";
-        user = "deluge";
-      };
-      "${gluetunDir}".d = {
-        mode = "0700";
-        user = "root";
-        group = "root";
-      };
+      "${seerr.configDir}".d = privateDirectory "seerr";
+      "${prowlarrBackupDir}".d = privateDirectory "prowlarr";
+      "${prowlarrBackupDir}/scheduled".d = privateDirectory "prowlarr";
+      "${cfg.backupDir}/radarr".d = privateDirectory radarr.user;
+      "${cfg.backupDir}/sonarr".d = privateDirectory sonarr.user;
+      "${cfg.backupDir}/readarr".d = privateDirectory readarr.user;
+      "${delugeDir}".d = privateDirectory "deluge";
+      "${gluetunDir}".d = privateDirectory "root";
 
       "${cfg.downloadDir}".d = {
         inherit group;
         mode = "2750";
         user = "deluge";
       };
-      "${cfg.downloadDir}/completed" = sharedDirectory "deluge";
-      "${cfg.downloadDir}/incomplete".d = {
-        inherit group;
-        mode = "0700";
-        user = "deluge";
-      };
+      "${cfg.downloadDir}/completed".d = sharedDirectory "deluge";
+      "${cfg.downloadDir}/incomplete".d = privateDirectory "deluge";
 
       "${cfg.mediaDir}".d = {
         inherit group;
         mode = "2750";
         user = "root";
       };
-      "${cfg.mediaDir}/movies" = sharedDirectory radarr.user;
-      "${cfg.mediaDir}/shows" = sharedDirectory sonarr.user;
-      "${cfg.mediaDir}/books" = sharedDirectory readarr.user;
-      "${cfg.mediaDir}/audiobooks" = sharedDirectory "root";
+      "${cfg.mediaDir}/movies".d = sharedDirectory radarr.user;
+      "${cfg.mediaDir}/shows".d = sharedDirectory sonarr.user;
+      "${cfg.mediaDir}/books".d = sharedDirectory readarr.user;
+      "${cfg.mediaDir}/audiobooks".d = sharedDirectory "root";
     };
 
     services = {
@@ -328,7 +313,7 @@ in
     systemd.services = {
       "${backend}-mediaserver-gluetun".unitConfig = {
         RequiresMountsFor = [ gluetunDir ];
-        AssertPathIsMountPoint = lib.mkIf (servicesDir != null) gluetunDir;
+        AssertPathIsMountPoint = lib.mkIf preserveServices gluetunDir;
       };
       "${backend}-mediaserver-deluge" = {
         unitConfig = requireState delugeDir "core.conf" // {

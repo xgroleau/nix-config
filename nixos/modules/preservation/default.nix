@@ -11,20 +11,15 @@ in
   options.modules.preservation = {
     enable = lib.mkEnableOption "system persistence under /persist and /state";
 
-    servicesDir = lib.mkOption {
-      type = lib.types.nullOr lib.types.path;
-      default = null;
-      description = "Directory for persistent service state, independent of root persistence.";
-    };
+    services.enable = lib.mkEnableOption "service persistence under /services";
   };
 
   config = lib.mkMerge [
-    (lib.mkIf (cfg.servicesDir != null) {
+    (lib.mkIf (cfg.enable || cfg.services.enable) {
       preservation.enable = true;
     })
-    (lib.mkIf cfg.enable {
-      preservation.enable = true;
 
+    (lib.mkIf cfg.enable {
       boot.initrd.systemd.enable = true;
 
       services.openssh.hostKeys = [

@@ -6,10 +6,9 @@
 }:
 
 let
-  inherit (config.modules.preservation) servicesDir;
   stateDir = "/var/lib/vaultwarden";
   cfg = config.modules.vaultwarden;
-  vaultwardenMount = lib.mkIf (servicesDir != null) {
+  vaultwardenMount = lib.mkIf config.modules.preservation.services.enable {
     RequiresMountsFor = [ stateDir ];
     AssertPathIsMountPoint = stateDir;
     AssertFileNotEmpty = "${stateDir}/db.sqlite3";
@@ -58,8 +57,8 @@ in
       gid = 970;
     };
 
-    preservation.preserveAt = lib.mkIf (servicesDir != null) {
-      ${servicesDir}.directories = [
+    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
+      "/services".directories = [
         {
           directory = stateDir;
           user = "vaultwarden";

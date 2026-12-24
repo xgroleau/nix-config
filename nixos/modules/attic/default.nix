@@ -5,7 +5,6 @@
   ...
 }:
 let
-  inherit (config.modules.preservation) servicesDir;
   stateDir = "/var/lib/private/atticd";
   cfg = config.modules.attic;
 in
@@ -64,8 +63,8 @@ in
     };
     users.groups.atticd = { };
 
-    preservation.preserveAt = lib.mkIf (servicesDir != null) {
-      ${servicesDir}.directories = [
+    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
+      "/services".directories = [
         {
           directory = stateDir;
           user = "atticd";
@@ -75,7 +74,7 @@ in
       ];
     };
 
-    systemd.services.atticd.unitConfig = lib.mkIf (servicesDir != null) {
+    systemd.services.atticd.unitConfig = lib.mkIf config.modules.preservation.services.enable {
       RequiresMountsFor = [
         stateDir
         cfg.dataDir

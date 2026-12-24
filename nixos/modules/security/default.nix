@@ -8,7 +8,6 @@
 
 let
   cfg = config.modules.security;
-  inherit (config.modules.preservation) servicesDir;
   crowdsecDir = "/var/lib/crowdsec";
   registrationDir = "/var/lib/crowdsec-firewall-bouncer-register";
   caddyEnabled = config.services.caddy.enable;
@@ -50,43 +49,6 @@ in
           uid = 989;
           gid = 989;
         };
-
-        preservation.preserveAt = lib.mkIf (servicesDir != null) {
-          ${servicesDir}.directories = [
-            {
-              directory = crowdsecDir;
-              user = "crowdsec";
-              group = "crowdsec";
-              mode = "0755";
-            }
-            {
-              directory = registrationDir;
-              user = "crowdsec";
-              group = "crowdsec";
-              mode = "0755";
-            }
-          ];
-        };
-
-        systemd.services.crowdsec.unitConfig = lib.mkIf (servicesDir != null) {
-          RequiresMountsFor = [ crowdsecDir ];
-          AssertPathIsMountPoint = crowdsecDir;
-          AssertFileNotEmpty = "${crowdsecDir}/state/local_api_credentials.yaml";
-        };
-        systemd.services.crowdsec-firewall-bouncer-register.unitConfig = lib.mkIf (servicesDir != null) {
-          RequiresMountsFor = [
-            registrationDir
-            crowdsecDir
-          ];
-          AssertPathIsMountPoint = registrationDir;
-          AssertFileNotEmpty = "${registrationDir}/api-key.cred";
-        };
-        systemd.services.crowdsec-firewall-bouncer.unitConfig.RequiresMountsFor =
-          lib.mkIf (servicesDir != null)
-            [
-              crowdsecDir
-              registrationDir
-            ];
 
         services.crowdsec = {
           enable = true;
@@ -167,6 +129,41 @@ in
 
         users.users.crowdsec.extraGroups = lib.mkIf caddyEnabled [ config.services.caddy.group ];
         systemd.services.crowdsec.after = lib.mkIf caddyEnabled [ "caddy.service" ];
+      })
+
+      (lib.mkIf (cfg.crowdsec.enable && config.modules.preservation.services.enable) {
+        preservation.preserveAt."/services".directories = [
+          {
+            directory = crowdsecDir;
+            user = "crowdsec";
+            group = "crowdsec";
+            mode = "0755";
+          }
+          {
+            directory = registrationDir;
+            user = "crowdsec";
+            group = "crowdsec";
+            mode = "0755";
+          }
+        ];
+
+        systemd.services.crowdsec.unitConfig = {
+          RequiresMountsFor = [ crowdsecDir ];
+          AssertPathIsMountPoint = crowdsecDir;
+          AssertFileNotEmpty = "${crowdsecDir}/state/local_api_credentials.yaml";
+        };
+        systemd.services.crowdsec-firewall-bouncer-register.unitConfig = {
+          RequiresMountsFor = [
+            registrationDir
+            crowdsecDir
+          ];
+          AssertPathIsMountPoint = registrationDir;
+          AssertFileNotEmpty = "${registrationDir}/api-key.cred";
+        };
+        systemd.services.crowdsec-firewall-bouncer.unitConfig.RequiresMountsFor = [
+          crowdsecDir
+          registrationDir
+        ];
       })
 
       (lib.mkIf cfg.fail2ban.enable {

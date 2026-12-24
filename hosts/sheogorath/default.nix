@@ -1,5 +1,6 @@
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -7,14 +8,13 @@
 let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
-  servicesDir = "/services";
   duplicatiDir = "/var/lib/duplicati";
   backupFolders = [
     "/vault"
     "/documents"
     "/data/backups"
   ]
-  ++ map (path: "${servicesDir}${path}") config.modules.media-server.stateDirectories;
+  ++ config.modules.media-server.backupPaths;
 in
 {
   imports = [
@@ -27,7 +27,7 @@ in
   config = {
     # Custom modules
     modules = {
-      preservation.servicesDir = servicesDir;
+      preservation.services.enable = true;
 
       home = {
         enable = true;
@@ -239,14 +239,16 @@ in
       };
     };
 
-    preservation.preserveAt.${servicesDir}.directories = [
-      {
-        directory = duplicatiDir;
-        user = config.services.duplicati.user;
-        group = "duplicati";
-        mode = "0700";
-      }
-    ];
+    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
+      "/services".directories = [
+        {
+          directory = duplicatiDir;
+          user = config.services.duplicati.user;
+          group = "duplicati";
+          mode = "0700";
+        }
+      ];
+    };
 
     services = {
 
@@ -291,7 +293,7 @@ in
           "/documents"
           "/data/backups"
         ];
-        AssertPathIsMountPoint = duplicatiDir;
+        AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
         AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
       };
 
