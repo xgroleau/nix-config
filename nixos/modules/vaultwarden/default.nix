@@ -101,21 +101,10 @@ in
       metadata:
         name: vaultwarden
       entries:
-        # Custom scope mapping — overrides the default `email` scope to add
-        # `email_verified: true` claim, which vaultwarden requires.
-        - id: vaultwarden-email-verified-scope
-          model: authentik_providers_oauth2.scopemapping
-          identifiers:
-            name: Email verified scope
+        - model: authentik_blueprints.metaapplyblueprint
           attrs:
-            name: Email verified scope
-            scope_name: email
-            description: Email as verfied for vaultwarden
-            expression: |
-              return {
-                  "email": request.user.email,
-                  "email_verified": True
-              }
+            identifiers:
+              name: verified-email
 
         - id: vaultwarden-provider
           model: authentik_providers_oauth2.oauth2provider
@@ -147,8 +136,8 @@ in
                 url: "https://${cfg.domain}/identity/connect/oidc-signin"
 
             property_mappings:
-              - !KeyOf vaultwarden-email-verified-scope
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
+              - !Find [authentik_providers_oauth2.scopemapping, [name, Email verified scope]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, profile]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
 

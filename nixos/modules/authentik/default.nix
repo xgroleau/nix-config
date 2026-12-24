@@ -277,6 +277,26 @@ in
           attrs: { name: admin, is_superuser: false }
     '';
 
+    modules.authentik.blueprints.verified-email = ''
+      version: 1
+      metadata:
+        name: verified-email
+      entries:
+        - model: authentik_providers_oauth2.scopemapping
+          identifiers:
+            name: Email verified scope
+          attrs:
+            name: Email verified scope
+            scope_name: email
+            description: Email address verified by the administrator
+            # The administrator verifies every address change for cloud users.
+            expression: |
+              return {
+                  "email": request.user.email,
+                  "email_verified": True
+              }
+    '';
+
     modules.authentik.blueprints.recovery = ''
       version: 1
       metadata:

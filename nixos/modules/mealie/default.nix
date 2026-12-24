@@ -101,6 +101,11 @@ in
       metadata:
         name: mealie
       entries:
+        - model: authentik_blueprints.metaapplyblueprint
+          attrs:
+            identifiers:
+              name: verified-email
+
         - id: mealie-provider
           model: authentik_providers_oauth2.oauth2provider
           identifiers:
@@ -135,7 +140,7 @@ in
 
             property_mappings:
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
-              - !Find [authentik_providers_oauth2.scopemapping, [scope_name, email]]
+              - !Find [authentik_providers_oauth2.scopemapping, [name, Email verified scope]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, profile]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
 

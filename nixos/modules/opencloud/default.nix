@@ -285,7 +285,7 @@ in
 
             property_mappings:
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
-              - !Find [authentik_providers_oauth2.scopemapping, [scope_name, email]]
+              - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, profile]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, entitlements]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
@@ -322,7 +322,7 @@ in
 
             property_mappings:
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
-              - !Find [authentik_providers_oauth2.scopemapping, [scope_name, email]]
+              - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, profile]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, entitlements]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
@@ -358,7 +358,7 @@ in
             # Note: android omits the entitlements scope (kept consistent with the export)
             property_mappings:
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, openid]]
-              - !Find [authentik_providers_oauth2.scopemapping, [scope_name, email]]
+              - !Find [authentik_providers_oauth2.scopemapping, [managed, goauthentik.io/providers/oauth2/scope-email]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, profile]]
               - !Find [authentik_providers_oauth2.scopemapping, [scope_name, offline_access]]
 
