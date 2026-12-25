@@ -6,6 +6,12 @@
 }:
 
 let
+  preserveServices = config.modules.preservation.services.enable;
+  permissions = {
+    user = "paperless";
+    group = "paperless";
+    mode = "0750";
+  };
   cfg = config.modules.paperlessNgx;
   postgresqlPort = 5433;
 in
@@ -60,6 +66,15 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    };
+
+    systemd.services."container@paperlessNgx".unitConfig = lib.mkIf preserveServices {
+      AssertPathIsMountPoint = cfg.dataDir;
+      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    };
+
     containers.paperlessNgx = {
       autoStart = true;
       ephemeral = true;
@@ -264,13 +279,7 @@ in
 
     # Create the folder if it doesn't exist
     systemd.tmpfiles.settings.paperlessNgx = {
-      "${cfg.dataDir}" = {
-        d = {
-          user = "paperless";
-          group = "paperless";
-          mode = "750";
-        };
-      };
+      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
 
       "${cfg.mediaDir}" = {
         d = {

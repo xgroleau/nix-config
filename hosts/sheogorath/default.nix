@@ -9,12 +9,16 @@ let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
   duplicatiDir = "/var/lib/duplicati";
-  backupFolders = [
-    "/vault"
-    "/documents"
-    "/data/backups"
-  ]
-  ++ config.modules.media-server.backupPaths;
+
+  # Duplicati tracks file history by the original absolute paths.
+  backupSources = {
+    "/data/backups" = "/backups";
+    "/vault/authentik/media" = config.modules.authentik.mediaDir;
+    "/vault/immich" = config.modules.immich.configDir;
+    "/vault/mealie" = config.modules.mealie.dataDir;
+    "/vault/opencloud" = config.modules.opencloud.configDir;
+  };
+  backupFolders = [ "/documents" ] ++ builtins.attrValues backupSources;
 in
 {
   imports = [
@@ -60,9 +64,9 @@ in
         enable = true;
         port = 9000;
         metricsPort = 9300;
-        dataDir = "/data/authentik";
-        backupDir = "/data/backups/authentik";
-        mediaDir = "/vault/authentik/media";
+        dataDir = "/var/lib/authentik";
+        backupDir = "/backups/authentik";
+        mediaDir = "/var/lib/authentik/media";
         envFile = config.age.secrets.authentikEnv.path;
         ldap = {
           enable = true;
@@ -75,7 +79,7 @@ in
       caddy = {
         enable = true;
         openFirewall = true;
-        dataDir = "/data/caddy";
+        dataDir = "/var/lib/caddy";
         email = "xavgroleau@gmail.com";
         reverseProxies = {
           "authentik.${domain}" = mkLocalHost config.modules.authentik.port;
@@ -100,17 +104,17 @@ in
         enable = true;
         port = 10300;
         url = "https://immich.${domain}";
-        configDir = "/vault/immich";
+        configDir = "/var/lib/immich/config";
         dataDir = "/documents/immich";
-        backupDir = "/data/backups/immich";
-        databaseDir = "/data/immich/database";
+        backupDir = "/backups/immich";
+        databaseDir = "/var/lib/immich/database";
         envFile = config.age.secrets.immichEnv.path;
       };
 
       media-server = {
         enable = true;
         dataDir = "/data/media-server";
-        backupDir = "/data/backups";
+        backupDir = "/backups";
         downloadDir = "/media/deluge-downloads";
         mediaDir = "/media/media";
         gluetunEnvFile = config.age.secrets.gluetunEnv.path;
@@ -119,7 +123,7 @@ in
       opencloud = {
         enable = true;
         port = 11200;
-        configDir = "/vault/opencloud";
+        configDir = "/var/lib/opencloud";
         dataDir = "/documents/opencloud";
         environmentFiles = [ config.age.secrets.opencloudEnv.path ];
         domain = "opencloud.${domain}";
@@ -135,7 +139,7 @@ in
         port = 10400;
         url = "https://mealie.${domain}";
         credentialsFile = config.age.secrets.mealieEnv.path;
-        dataDir = "/vault/mealie";
+        dataDir = "/var/lib/mealie";
       };
 
       miniflux = {
@@ -143,8 +147,8 @@ in
         port = 10500;
         url = "https://miniflux.${domain}";
         envFile = config.age.secrets.minifluxEnv.path;
-        dataDir = "/data/miniflux";
-        backupDir = "/data/backups/miniflux";
+        dataDir = "/var/lib/miniflux";
+        backupDir = "/backups/miniflux";
       };
 
       msmtp = {
@@ -166,7 +170,7 @@ in
         enable = true;
         url = "https://ntfy.${domain}";
         envFile = config.age.secrets.ntfyEnv.path;
-        dataDir = "/data/ntfy";
+        dataDir = "/var/lib/ntfy";
         port = 10600;
       };
 
@@ -213,9 +217,9 @@ in
         enable = true;
         port = 10700;
         url = "https://paperless.${domain}";
-        backupDir = "/data/backups/paperless";
+        backupDir = "/backups/paperless";
         mediaDir = "/documents/paperless";
-        dataDir = "/data/paperless";
+        dataDir = "/var/lib/paperless";
         consumptionDir = "/documents/paperless/consumption";
         envFile = config.age.secrets.paperlessNgxEnv.path;
       };
@@ -233,7 +237,7 @@ in
       vaultwarden = {
         enable = true;
         port = 10800;
-        backupDir = "/data/backups/vaultwarden";
+        backupDir = "/backups/vaultwarden";
         domain = "vaultwarden.${domain}";
         envFile = config.age.secrets.vaultwardenEnv.path;
       };
@@ -253,7 +257,7 @@ in
     services = {
 
       borgbackup.jobs."unraid" = {
-        paths = backupFolders;
+        paths = backupFolders ++ config.modules.media-server.backupPaths;
         exclude = [ ];
         repo = "ssh://borg@unraid:2222/backup/sheogorath";
         encryption = {
@@ -286,18 +290,23 @@ in
     };
 
     systemd.services = {
-      duplicati.unitConfig = {
-        RequiresMountsFor = [
-          duplicatiDir
-          "/vault"
-          "/documents"
-          "/data/backups"
-        ];
-        AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
-        AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
+      duplicati = {
+        unitConfig = {
+          RequiresMountsFor = [
+            duplicatiDir
+            "/vault"
+            "/data"
+          ]
+          ++ backupFolders;
+          AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
+          AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
+        };
+        serviceConfig.BindReadOnlyPaths = lib.mapAttrsToList (
+          target: source: "${source}:${target}"
+        ) backupSources;
       };
 
-      borgbackup-job-unraid.unitConfig.RequiresMountsFor = backupFolders;
+      borgbackup-job-unraid.unitConfig.RequiresMountsFor = config.services.borgbackup.jobs.unraid.paths;
       cloudflare-dyndns = {
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];

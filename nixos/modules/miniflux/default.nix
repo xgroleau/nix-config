@@ -6,6 +6,12 @@
 }:
 
 let
+  preserveServices = config.modules.preservation.services.enable;
+  permissions = {
+    user = "root";
+    group = "root";
+    mode = "0711";
+  };
   cfg = config.modules.miniflux;
   postgresqlPort = 5434;
 in
@@ -50,6 +56,15 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    };
+
+    systemd.services."container@miniflux".unitConfig = lib.mkIf preserveServices {
+      AssertPathIsMountPoint = cfg.dataDir;
+      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    };
+
     containers.miniflux = {
       autoStart = true;
       ephemeral = true;
@@ -221,13 +236,7 @@ in
 
     # Create the folder if it doesn't exist
     systemd.tmpfiles.settings.miniflux = {
-      "${cfg.dataDir}" = {
-        d = {
-          user = "root";
-          group = "root";
-          mode = "711";
-        };
-      };
+      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
 
       "${cfg.backupDir}" = {
         d = {
@@ -238,21 +247,5 @@ in
       };
     };
 
-    preservation.preserveAt = lib.mkIf config.modules.preservation.enable {
-      "/persist".directories = [
-        {
-          directory = cfg.dataDir;
-          user = "root";
-          group = "root";
-          mode = "0711";
-        }
-        {
-          directory = cfg.backupDir;
-          user = "postgres";
-          group = "postgres";
-          mode = "0700";
-        }
-      ];
-    };
   };
 }

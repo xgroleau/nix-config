@@ -7,6 +7,12 @@
 }:
 
 let
+  preserveServices = config.modules.preservation.services.enable;
+  permissions = {
+    user = "root";
+    group = "postgres";
+    mode = "0710";
+  };
   cfg = config.modules.authentik;
   hostUsers = config.users;
 
@@ -116,6 +122,15 @@ in
     };
     users.groups.authentik = { };
 
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    };
+
+    systemd.services."container@authentik".unitConfig = lib.mkIf preserveServices {
+      AssertPathIsMountPoint = cfg.dataDir;
+      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    };
+
     containers.authentik = {
       autoStart = true;
       ephemeral = true;
@@ -130,8 +145,9 @@ in
           isReadOnly = true;
         };
 
-        "${cfg.dataDir}" = {
-          hostPath = cfg.dataDir;
+        # Authentik manages /var/lib/authentik as a private state directory inside the guest.
+        "/var/lib/postgresql" = {
+          hostPath = "${cfg.dataDir}/postgres";
           isReadOnly = false;
         };
         "${cfg.backupDir}" = {
@@ -212,7 +228,7 @@ in
             };
 
             # Some override of the internal services
-            postgresql.dataDir = "${cfg.dataDir}/postgres";
+            postgresql.dataDir = "/var/lib/postgresql";
 
             postgresqlBackup = {
               enable = true;
@@ -221,7 +237,7 @@ in
             };
           };
 
-          systemd.tmpfiles.settings.authentik."${cfg.dataDir}/postgres".d = {
+          systemd.tmpfiles.settings.authentik."/var/lib/postgresql".d = {
             user = "postgres";
             group = "postgres";
             mode = "0700";
@@ -512,11 +528,7 @@ in
     };
 
     systemd.tmpfiles.settings.authentik = {
-      "${cfg.dataDir}".d = {
-        user = "root";
-        group = "postgres";
-        mode = "0710";
-      };
+      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
 
       "${cfg.mediaDir}".d = {
         user = "authentik";

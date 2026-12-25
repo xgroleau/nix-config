@@ -5,6 +5,11 @@
 }:
 
 let
+  preserveServices = config.modules.preservation.services.enable;
+  permissions = {
+    inherit (config.services.ntfy-sh) user group;
+    mode = "0750";
+  };
   cfg = config.modules.ntfy;
 in
 {
@@ -39,7 +44,6 @@ in
 
   };
 
-  # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
     users.deterministicIds.ntfy-sh = {
       uid = 969;
@@ -48,7 +52,11 @@ in
 
     systemd.services.ntfy-sh = {
       serviceConfig.ReadWritePaths = [ cfg.dataDir ];
-      unitConfig.RequiresMountsFor = [ cfg.dataDir ];
+      unitConfig = {
+        RequiresMountsFor = [ cfg.dataDir ];
+        AssertPathIsMountPoint = lib.mkIf preserveServices cfg.dataDir;
+        AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.dataDir}/auth.db";
+      };
     };
     services.ntfy-sh = {
       enable = true;
@@ -66,14 +74,12 @@ in
 
     };
 
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    };
+
     systemd.tmpfiles.settings.ntfy = {
-      "${cfg.dataDir}" = {
-        d = {
-          mode = "0750";
-          user = config.services.ntfy-sh.user;
-          group = config.services.ntfy-sh.group;
-        };
-      };
+      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
 
       "${cfg.dataDir}/cache" = {
         d = {

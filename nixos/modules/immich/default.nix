@@ -7,6 +7,12 @@
 
 let
 
+  preserveServices = config.modules.preservation.services.enable;
+  permissions = {
+    user = "immich";
+    group = "immich";
+    mode = "0700";
+  };
   cfg = config.modules.immich;
 
   # All immich containers write as this identity
@@ -157,9 +163,30 @@ in
       };
     };
 
+    preservation.preserveAt = lib.mkIf preserveServices {
+      "/services".directories = [
+        (permissions // { directory = cfg.configDir; })
+        (permissions // { directory = cfg.databaseDir; })
+      ];
+    };
+
     systemd = {
-      services.podman-immich-postgres = lib.mkIf (containerBackendName == "podman") {
-        serviceConfig.TimeoutStartSec = lib.mkForce "5min";
+      services."${containerBackendName}-immich-server".unitConfig = {
+        RequiresMountsFor = [
+          cfg.configDir
+          cfg.dataDir
+        ];
+        AssertPathIsMountPoint = lib.mkIf preserveServices cfg.configDir;
+      };
+
+      services."${containerBackendName}-immich-postgres" = {
+        unitConfig = {
+          RequiresMountsFor = [ cfg.databaseDir ];
+          AssertPathIsMountPoint = lib.mkIf preserveServices cfg.databaseDir;
+          AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.databaseDir}/PG_VERSION";
+        };
+
+        serviceConfig.TimeoutStartSec = lib.mkIf (containerBackendName == "podman") (lib.mkForce "5min");
       };
 
       # Backing up
@@ -222,27 +249,9 @@ in
     };
 
     systemd.tmpfiles.settings.immich = {
-      "${cfg.configDir}" = {
-        d = {
-          mode = "0700";
-          user = "immich";
-          group = "immich";
-        };
-      };
-      "${cfg.dataDir}" = {
-        d = {
-          mode = "0700";
-          user = "immich";
-          group = "immich";
-        };
-      };
-      "${cfg.databaseDir}" = {
-        d = {
-          mode = "0700";
-          user = "immich";
-          group = "immich";
-        };
-      };
+      "${cfg.configDir}".d = lib.mkIf (!preserveServices) permissions;
+      "${cfg.databaseDir}".d = lib.mkIf (!preserveServices) permissions;
+      "${cfg.dataDir}".d = permissions;
 
       "${cfg.backupDir}" = {
         d = {
