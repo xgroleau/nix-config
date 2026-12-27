@@ -103,7 +103,6 @@ in
 
       media-server = {
         enable = true;
-        dataDir = "/data/media-server";
         backupDir = "/backups";
         downloadDir = "/media/deluge-downloads";
         mediaDir = "/media/media";

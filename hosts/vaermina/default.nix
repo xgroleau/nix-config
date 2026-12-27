@@ -3,6 +3,7 @@
 
   imports = [
     ../base-config.nix
+    ../auto-upgrade.nix
     ./disko.nix
     ./hardware-configuration.nix
   ];
