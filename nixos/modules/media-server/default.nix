@@ -84,11 +84,6 @@ in
       description = "Paths to back up for the media services.";
     };
 
-    dataDir = lib.mkOption {
-      type = types.str;
-      description = "Path where the data will be stored";
-    };
-
     backupDir = lib.mkOption {
       type = types.str;
       description = "Parent directory for application backups.";
@@ -297,8 +292,6 @@ in
         inherit group;
         enable = true;
         openFirewall = cfg.openFirewall;
-        # Jellyfin's library records contain absolute paths under this directory.
-        dataDir = cfg.dataDir + "/jellyfin";
         package = pkgs.unstable.jellyfin;
       };
 
