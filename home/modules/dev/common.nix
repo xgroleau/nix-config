@@ -72,7 +72,6 @@ in
         killall
         lazyjj
         pre-commit
-        ranger
         ripgrep
         tldr
       ];
