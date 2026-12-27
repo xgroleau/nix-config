@@ -9,16 +9,6 @@ let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
   duplicatiDir = "/var/lib/duplicati";
-
-  # Duplicati tracks file history by the original absolute paths.
-  backupSources = {
-    "/data/backups" = "/backups";
-    "/vault/authentik/media" = config.modules.authentik.mediaDir;
-    "/vault/immich" = config.modules.immich.configDir;
-    "/vault/mealie" = config.modules.mealie.dataDir;
-    "/vault/opencloud" = config.modules.opencloud.configDir;
-  };
-  backupFolders = [ "/documents" ] ++ builtins.attrValues backupSources;
 in
 {
   imports = [
@@ -257,7 +247,15 @@ in
     services = {
 
       borgbackup.jobs."unraid" = {
-        paths = backupFolders ++ config.modules.media-server.backupPaths;
+        paths = [
+          "/documents"
+          "/backups"
+          config.modules.authentik.mediaDir
+          config.modules.immich.configDir
+          config.modules.mealie.dataDir
+          config.modules.opencloud.configDir
+        ]
+        ++ config.modules.media-server.backupPaths;
         exclude = [ ];
         repo = "ssh://borg@unraid:2222/backup/sheogorath";
         encryption = {
@@ -290,20 +288,15 @@ in
     };
 
     systemd.services = {
-      duplicati = {
-        unitConfig = {
-          RequiresMountsFor = [
-            duplicatiDir
-            "/vault"
-            "/data"
-          ]
-          ++ backupFolders;
-          AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
-          AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
-        };
-        serviceConfig.BindReadOnlyPaths = lib.mapAttrsToList (
-          target: source: "${source}:${target}"
-        ) backupSources;
+      duplicati.unitConfig = {
+        RequiresMountsFor = [
+          duplicatiDir
+          "/backups"
+          "/documents"
+          "/services"
+        ];
+        AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
+        AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
       };
 
       borgbackup-job-unraid.unitConfig.RequiresMountsFor = config.services.borgbackup.jobs.unraid.paths;
