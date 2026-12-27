@@ -60,7 +60,6 @@
     services = {
       desktopManager.plasma6.enable = true;
       libinput.enable = true;
-      joycond.enable = true;
 
       udev.extraRules = ''
         SUBSYSTEM=="vchiq",GROUP="video",MODE="0660"
