@@ -8,6 +8,8 @@
 let
   cfg = config.modules.media-server;
   preserveServices = config.modules.preservation.services.enable;
+  servicesDir = config.preservation.preserveAt."/services".persistentStoragePath;
+  preserveState = config.modules.preservation.enable;
   inherit (config.services)
     jellyfin
     radarr
@@ -107,24 +109,30 @@ in
 
   config = lib.mkIf cfg.enable {
     modules.media-server.backupPaths = map (
-      { directory, ... }: if preserveServices then "/services${directory}" else directory
+      { directory, ... }: if preserveServices then "${servicesDir}${directory}" else directory
     ) stateDirectories;
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = stateDirectories;
+    preservation.preserveAt = {
+      "/services" = lib.mkIf preserveServices {
+        directories = stateDirectories;
+      };
+      "/state" = lib.mkIf preserveState {
+        directories = [ (stateDirectory jellyfin.user jellyfin.cacheDir) ];
+      };
     };
 
     # The service modules already create these mount points.
-    systemd.tmpfiles.settings.preservation = lib.mkIf preserveServices (
-      lib.genAttrs [
+    systemd.tmpfiles.settings.preservation = lib.genAttrs (
+      lib.optionals preserveServices [
         readarr.dataDir
         radarr.dataDir
         seerr.configDir
         jellyfin.dataDir
         delugeDir
         gluetunDir
-      ] (_: lib.mkForce { })
-    );
+      ]
+      ++ lib.optional preserveState jellyfin.cacheDir
+    ) (_: lib.mkForce { });
 
     users.deterministicIds = {
       deluge.uid = 942;

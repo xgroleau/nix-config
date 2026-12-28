@@ -8,6 +8,8 @@
 let
 
   preserveServices = config.modules.preservation.services.enable;
+  preserveState = config.modules.preservation.enable;
+  valkeyDir = "/var/lib/immich/valkey";
   permissions = {
     user = "immich";
     group = "immich";
@@ -17,6 +19,7 @@ let
 
   # All immich containers write as this identity
   immichId = 971;
+  containerUser = "${toString immichId}:${toString immichId}";
 
   network = "immich-bridge";
   containerBackendName = config.virtualisation.oci-containers.backend;
@@ -125,6 +128,8 @@ in
       immich-valkey = {
         autoStart = true;
         image = "valkey/valkey:8-bookworm@sha256:fea8b3e67b15729d4bb70589eb03367bab9ad1ee89c876f54327fc7c6e618571";
+        user = lib.mkIf preserveState containerUser;
+        volumes = lib.optional preserveState "${valkeyDir}:/data";
         environmentFiles = [ cfg.envFile ];
         networks = [ network ];
       };
@@ -135,7 +140,7 @@ in
 
         # The official postgres images support running as an arbitrary uid,
         # the data dir must be owned by it
-        user = "${toString immichId}:${toString immichId}";
+        user = containerUser;
 
         volumes = [
           "/etc/localtime:/etc/localtime:ro"
@@ -164,11 +169,16 @@ in
       };
     };
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [
-        (permissions // { directory = cfg.configDir; })
-        (permissions // { directory = cfg.databaseDir; })
-      ];
+    preservation.preserveAt = {
+      "/services" = lib.mkIf preserveServices {
+        directories = [
+          (permissions // { directory = cfg.configDir; })
+          (permissions // { directory = cfg.databaseDir; })
+        ];
+      };
+      "/state" = lib.mkIf preserveState {
+        directories = [ (permissions // { directory = valkeyDir; }) ];
+      };
     };
 
     systemd = {
@@ -178,6 +188,11 @@ in
           cfg.dataDir
         ];
         AssertPathIsMountPoint = lib.mkIf preserveServices cfg.configDir;
+      };
+
+      services."${containerBackendName}-immich-valkey".unitConfig = lib.mkIf preserveState {
+        RequiresMountsFor = [ valkeyDir ];
+        AssertPathIsMountPoint = valkeyDir;
       };
 
       services."${containerBackendName}-immich-postgres" = {
@@ -241,6 +256,9 @@ in
           before = units;
           requires = docker;
           after = [ "network.target" ] ++ docker;
+          unitConfig.RequiresMountsFor = lib.mkIf (preserveState && containerBackendName == "podman") [
+            "/var/lib/containers"
+          ];
 
           serviceConfig.Type = "oneshot";
           path = [ config.virtualisation.${containerBackendName}.package ];

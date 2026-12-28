@@ -9,6 +9,11 @@ let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
   duplicatiDir = "/var/lib/duplicati";
+  duplicatiSources = [
+    "/storage/backups"
+    "/storage/documents"
+    "/storage/services"
+  ];
   borgStateDirs = [
     "/root/.ssh"
     "/root/.config/borg"
@@ -50,7 +55,7 @@ in
       attic = {
         enable = true;
         port = 15000;
-        dataDir = "/data/attic";
+        dataDir = "/storage/data/attic";
         environmentFile = config.age.secrets.atticEnv.path;
       };
 
@@ -59,7 +64,7 @@ in
         port = 9000;
         metricsPort = 9300;
         dataDir = "/var/lib/authentik";
-        backupDir = "/backups/authentik";
+        backupDir = "/storage/backups/authentik";
         mediaDir = "/var/lib/authentik/media";
         envFile = config.age.secrets.authentikEnv.path;
         ldap = {
@@ -99,15 +104,15 @@ in
         port = 10300;
         url = "https://immich.${domain}";
         configDir = "/var/lib/immich/config";
-        dataDir = "/documents/immich";
-        backupDir = "/backups/immich";
+        dataDir = "/storage/documents/immich";
+        backupDir = "/storage/backups/immich";
         databaseDir = "/var/lib/immich/database";
         envFile = config.age.secrets.immichEnv.path;
       };
 
       media-server = {
         enable = true;
-        backupDir = "/backups";
+        backupDir = "/storage/backups";
         downloadDir = "/media/deluge-downloads";
         mediaDir = "/media/media";
         gluetunEnvFile = config.age.secrets.gluetunEnv.path;
@@ -117,7 +122,7 @@ in
         enable = true;
         port = 11200;
         configDir = "/var/lib/opencloud";
-        dataDir = "/documents/opencloud";
+        dataDir = "/storage/documents/opencloud";
         environmentFiles = [ config.age.secrets.opencloudEnv.path ];
         domain = "opencloud.${domain}";
         collabora = {
@@ -141,7 +146,7 @@ in
         url = "https://miniflux.${domain}";
         envFile = config.age.secrets.minifluxEnv.path;
         dataDir = "/var/lib/miniflux";
-        backupDir = "/backups/miniflux";
+        backupDir = "/storage/backups/miniflux";
       };
 
       msmtp = {
@@ -156,7 +161,6 @@ in
       n8n = {
         enable = true;
         port = 5678;
-        # dataDir = "/vault/n8n8"; Read only for now?
       };
 
       ntfy = {
@@ -175,7 +179,7 @@ in
       #   name = "Yofo";
       #   type = "FABRIC";
       #   version = "26.2";
-      #   dataDir = "/data/minecraft/yofo";
+      #   dataDir = "/storage/data/minecraft/yofo";
       #   # packwizPackUrl = "https://raw.githubusercontent.com/xgroleau/yofo-modpack/refs/tags/v1.0.5/pack.toml";
       # };
 
@@ -188,14 +192,14 @@ in
       #   maxPlayers = 10;
       #   passwordFile = config.age.secrets.abioticFactorPass.path;
       #   openFirewall = true;
-      #   dataDir = "/data/abiotic-factor";
+      #   dataDir = "/storage/data/abiotic-factor";
       # };
 
       # arkSurvivalAscended = {
       #   enable = true;
       #   port = 7777;
       #   openFirewall = true;
-      #   dataDir = "/data/arkSurvivalAscended";
+      #   dataDir = "/storage/data/arkSurvivalAscended";
       # };
 
       # palworld = {
@@ -203,17 +207,17 @@ in
       #   restart = true;
       #   port = 8211;
       #   openFirewall = true;
-      #   dataDir = "/data/palworld";
+      #   dataDir = "/storage/data/palworld";
       # };
 
       paperlessNgx = {
         enable = true;
         port = 10700;
         url = "https://paperless.${domain}";
-        backupDir = "/backups/paperless";
-        mediaDir = "/documents/paperless";
+        backupDir = "/storage/backups/paperless";
+        mediaDir = "/storage/documents/paperless";
         dataDir = "/var/lib/paperless";
-        consumptionDir = "/documents/paperless/consumption";
+        consumptionDir = "/storage/documents/paperless/consumption";
         envFile = config.age.secrets.paperlessNgxEnv.path;
       };
 
@@ -224,19 +228,22 @@ in
       #   name = "Yofo";
       #   passwordFile = config.age.secrets.valheimPass.path;
       #   openFirewall = true;
-      #   dataDir = "/data/valheim";
+      #   dataDir = "/storage/data/valheim";
       # };
 
       vaultwarden = {
         enable = true;
         port = 10800;
-        backupDir = "/backups/vaultwarden";
+        backupDir = "/storage/backups/vaultwarden";
         domain = "vaultwarden.${domain}";
         envFile = config.age.secrets.vaultwardenEnv.path;
       };
     };
 
     preservation.preserveAt = {
+      # Downloads and libraries need a single mount for hardlinks.
+      "/storage".directories = [ "/media" ];
+
       "/persist" = lib.mkIf config.modules.preservation.enable {
         directories = map (directory: {
           inherit directory;
@@ -244,6 +251,7 @@ in
         }) borgStateDirs;
       };
       "/services" = lib.mkIf config.modules.preservation.services.enable {
+        persistentStoragePath = "/storage/services";
         directories = [
           {
             directory = duplicatiDir;
@@ -259,8 +267,8 @@ in
 
       borgbackup.jobs."unraid" = {
         paths = [
-          "/documents"
-          "/backups"
+          "/storage/documents"
+          "/storage/backups"
           config.modules.authentik.mediaDir
           config.modules.immich.configDir
           config.modules.mealie.dataDir
@@ -299,14 +307,13 @@ in
     };
 
     systemd.services = {
+      # Keep Jellyfin's download restriction effective through the backing path.
+      jellyfin.serviceConfig.InaccessiblePaths = [ "/storage${config.modules.media-server.downloadDir}" ];
+
       duplicati.unitConfig = {
-        RequiresMountsFor = [
-          duplicatiDir
-          "/backups"
-          "/documents"
-          "/services"
-        ];
-        AssertPathIsMountPoint = lib.mkIf config.modules.preservation.services.enable duplicatiDir;
+        RequiresMountsFor = [ duplicatiDir ] ++ duplicatiSources;
+        AssertPathIsMountPoint =
+          duplicatiSources ++ lib.optional config.modules.preservation.services.enable duplicatiDir;
         AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
       };
 

@@ -8,6 +8,7 @@
 
 let
   preserveServices = config.modules.preservation.services.enable;
+  preserveState = config.modules.preservation.enable;
   permissions = {
     user = "opencloud";
     group = "opencloud";
@@ -241,6 +242,9 @@ in
         before = units;
         requires = docker;
         after = [ "network.target" ] ++ docker;
+        unitConfig.RequiresMountsFor = lib.mkIf (preserveState && containerBackendName == "podman") [
+          "/var/lib/containers"
+        ];
 
         serviceConfig.Type = "oneshot";
         path = [ config.virtualisation.${containerBackendName}.package ];

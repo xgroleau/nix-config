@@ -118,20 +118,9 @@ _: {
         };
 
         datasets = {
-          # Small data frequently accessed data like configs. With snapshots and no atime
-          vault = {
-            type = "zfs_fs";
-            mountpoint = "/vault";
-            options = {
-              mountpoint = "legacy";
-              atime = "off";
-              "com.sun:auto-snapshot" = "true";
-            };
-          };
-
           services = {
             type = "zfs_fs";
-            mountpoint = "/services";
+            mountpoint = "/storage/services";
             options = {
               mountpoint = "legacy";
               atime = "off";
@@ -141,7 +130,7 @@ _: {
 
           backups = {
             type = "zfs_fs";
-            mountpoint = "/backups";
+            mountpoint = "/storage/backups";
             options = {
               mountpoint = "legacy";
               atime = "off";
@@ -154,7 +143,7 @@ _: {
           # e.g. databases with a solid backup solution
           data = {
             type = "zfs_fs";
-            mountpoint = "/data";
+            mountpoint = "/storage/data";
             options = {
               mountpoint = "legacy";
               atime = "off";
@@ -164,7 +153,7 @@ _: {
           # General use with snapshot and atime support
           documents = {
             type = "zfs_fs";
-            mountpoint = "/documents";
+            mountpoint = "/storage/documents";
             options = {
               mountpoint = "legacy";
               atime = "on";
@@ -176,7 +165,7 @@ _: {
           # For media, no snapshot and optimzed for sequential read
           media = {
             type = "zfs_fs";
-            mountpoint = "/media";
+            mountpoint = "/storage/media";
             options = {
               # media is already compressed generally anyway
               compression = "off";

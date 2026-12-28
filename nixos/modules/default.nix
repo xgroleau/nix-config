@@ -25,6 +25,7 @@
     ./n8n
     ./opencloud
     ./palworld
+    ./podman
     ./preservation
     ./ssh
     ./stalwart

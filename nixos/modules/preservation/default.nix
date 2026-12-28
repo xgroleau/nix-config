@@ -43,7 +43,7 @@ in
   options.modules.preservation = {
     enable = lib.mkEnableOption "system persistence under /persist and /state";
 
-    services.enable = lib.mkEnableOption "service persistence under /services";
+    services.enable = lib.mkEnableOption "service persistence";
   };
 
   config = lib.mkMerge [
