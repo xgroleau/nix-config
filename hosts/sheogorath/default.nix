@@ -9,6 +9,10 @@ let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
   duplicatiDir = "/var/lib/duplicati";
+  borgStateDirs = [
+    "/root/.ssh"
+    "/root/.config/borg"
+  ];
 in
 {
   imports = [
@@ -232,15 +236,23 @@ in
       };
     };
 
-    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
-      "/services".directories = [
-        {
-          directory = duplicatiDir;
-          user = config.services.duplicati.user;
-          group = "duplicati";
+    preservation.preserveAt = {
+      "/persist" = lib.mkIf config.modules.preservation.enable {
+        directories = map (directory: {
+          inherit directory;
           mode = "0700";
-        }
-      ];
+        }) borgStateDirs;
+      };
+      "/services" = lib.mkIf config.modules.preservation.services.enable {
+        directories = [
+          {
+            directory = duplicatiDir;
+            user = config.services.duplicati.user;
+            group = "duplicati";
+            mode = "0700";
+          }
+        ];
+      };
     };
 
     services = {
@@ -298,7 +310,9 @@ in
         AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
       };
 
-      borgbackup-job-unraid.unitConfig.RequiresMountsFor = config.services.borgbackup.jobs.unraid.paths;
+      borgbackup-job-unraid.unitConfig.RequiresMountsFor =
+        config.services.borgbackup.jobs.unraid.paths
+        ++ lib.optionals config.modules.preservation.enable borgStateDirs;
       cloudflare-dyndns = {
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];

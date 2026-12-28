@@ -6,6 +6,13 @@
 
 let
   cfg = config.modules.preservation;
+  ed25519Key = "/etc/ssh/ssh_host_ed25519_key";
+  rsaKey = "/etc/ssh/ssh_host_rsa_key";
+  hostKeyLink = file: {
+    inherit file;
+    how = "symlink";
+    inInitrd = true;
+  };
 in
 {
   options.modules.preservation = {
@@ -22,19 +29,20 @@ in
     (lib.mkIf cfg.enable {
       boot.initrd.systemd.enable = true;
 
+      # A live switch can precede the first boot that creates the links.
       services.openssh.hostKeys = [
         {
           type = "ed25519";
-          path = "/persist/etc/ssh/ssh_host_ed25519_key";
+          path = "/persist${ed25519Key}";
         }
         {
           type = "rsa";
           bits = 4096;
-          path = "/persist/etc/ssh/ssh_host_rsa_key";
+          path = "/persist${rsaKey}";
         }
       ];
 
-      age.identityPaths = [ "/persist/etc/ssh/ssh_host_ed25519_key" ];
+      age.identityPaths = [ "/persist${ed25519Key}" ];
 
       # Need state for boot
       fileSystems."/persist".neededForBoot = true;
@@ -63,6 +71,10 @@ in
               file = "/etc/machine-id";
               inInitrd = true;
             }
+            (hostKeyLink ed25519Key)
+            (hostKeyLink "${ed25519Key}.pub")
+            (hostKeyLink rsaKey)
+            (hostKeyLink "${rsaKey}.pub")
           ];
 
           directories = [
