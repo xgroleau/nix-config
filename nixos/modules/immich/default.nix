@@ -18,6 +18,7 @@ let
   # All immich containers write as this identity
   immichId = 971;
 
+  network = "immich-bridge";
   containerBackendName = config.virtualisation.oci-containers.backend;
 
   containerBackend = pkgs."${containerBackendName}" + "/bin/" + containerBackendName;
@@ -118,14 +119,14 @@ in
           "immich-postgres"
           "immich-valkey"
         ];
-        extraOptions = [ "--network=immich-bridge" ];
+        networks = [ network ];
       };
 
       immich-valkey = {
         autoStart = true;
         image = "valkey/valkey:8-bookworm@sha256:fea8b3e67b15729d4bb70589eb03367bab9ad1ee89c876f54327fc7c6e618571";
         environmentFiles = [ cfg.envFile ];
-        extraOptions = [ "--network=immich-bridge" ];
+        networks = [ network ];
       };
 
       immich-postgres = {
@@ -152,8 +153,8 @@ in
         podman = lib.mkIf (containerBackendName == "podman") {
           sdnotify = "healthy";
         };
+        networks = [ network ];
         extraOptions = [
-          "--network=immich-bridge"
           # The temporary server used during database initialization only listens on a Unix socket.
           "--health-cmd=pg_isready -q -h 127.0.0.1 -U postgres -d immich"
           "--health-interval=5s"
@@ -224,23 +225,31 @@ in
         };
       };
 
-      # Network creation
-      services.init-immich-network = {
-        description = "Create the network bridge for immich.";
-        after = [ "network.target" ];
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig.Type = "oneshot";
-        script = ''
-          # Put a true at the end to prevent getting non-zero return code, which will
-          # crash the whole service.
-          check=$(${containerBackend} network ls | ${pkgs.gnugrep}/bin/grep "immich-bridge" || true)
-          if [ -z "$check" ]; then
-            ${containerBackend} network create immich-bridge
-          else
-               echo "immich-bridge already exists in docker"
-           fi
-        '';
-      };
+      services.init-immich-network =
+        let
+          inherit (config.virtualisation.oci-containers) containers;
+          units = [
+            "${containers.immich-server.serviceName}.service"
+            "${containers.immich-postgres.serviceName}.service"
+            "${containers.immich-valkey.serviceName}.service"
+          ];
+          docker = lib.optional (containerBackendName == "docker") "docker.service";
+        in
+        {
+          description = "Create the ${network} container network";
+          requiredBy = units;
+          before = units;
+          requires = docker;
+          after = [ "network.target" ] ++ docker;
+
+          serviceConfig.Type = "oneshot";
+          path = [ config.virtualisation.${containerBackendName}.package ];
+          script =
+            if containerBackendName == "podman" then
+              "podman network create --ignore ${network}"
+            else
+              "docker network inspect ${network} >/dev/null 2>&1 || docker network create ${network}";
+        };
     };
 
     networking.firewall = {

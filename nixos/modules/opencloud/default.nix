@@ -20,8 +20,8 @@ let
     cfg.dataDir
   ];
 
+  network = "opencloud-bridge";
   containerBackendName = config.virtualisation.oci-containers.backend;
-  containerBackend = pkgs."${containerBackendName}" + "/bin/" + containerBackendName;
   openCloudImage = "opencloudeu/opencloud:9.1.2@sha256:f0ca354de614f4196ce67e9a2bd896baf3b08e77fe5794ba3c7905b056cf0d66";
 
   # TLS client cert/key + WOPI proof key.
@@ -126,7 +126,7 @@ in
               "${cfg.dataDir}:/var/lib/opencloud"
             ];
             dependsOn = [ "opencloud-tika" ];
-            networks = [ "opencloud-bridge" ];
+            networks = [ network ];
 
             entrypoint = "/bin/sh";
             cmd = [
@@ -186,7 +186,7 @@ in
           opencloud-tika = {
             autoStart = true;
             image = "apache/tika:3.4.0.0-full@sha256:33d96e4c936b4bc716e9ca310a2e8d93f609be55571e9f777ae247e85462306f";
-            extraOptions = [ "--network=opencloud-bridge" ];
+            networks = [ network ];
           };
         }
 
@@ -205,7 +205,7 @@ in
 
             ];
             ports = [ "${toString cfg.collabora.collaboraPort}:9980" ];
-            networks = [ "opencloud-bridge" ];
+            networks = [ network ];
 
             capabilities = {
               CAP_MKNOD = true;
@@ -225,23 +225,31 @@ in
       ];
     };
 
-    # Network creation
-    systemd.services.init-opencloud-network = {
-      description = "Create the network bridge for opencloud.";
-      after = [ "network.target" ];
-      wantedBy = [ "multi-user.target" ];
-      serviceConfig.Type = "oneshot";
-      script = ''
-        # Put a true at the end to prevent getting non-zero return code, which will
-        # crash the whole service.
-        check=$(${containerBackend} network ls | ${pkgs.gnugrep}/bin/grep "opencloud-bridge" || true)
-        if [ -z "$check" ]; then
-          ${containerBackend} network create opencloud-bridge
-        else
-             echo "opencloud-bridge already exists"
-         fi
-      '';
-    };
+    systemd.services.init-opencloud-network =
+      let
+        inherit (config.virtualisation.oci-containers) containers;
+        units = [
+          "${containers.opencloud.serviceName}.service"
+          "${containers.opencloud-tika.serviceName}.service"
+        ]
+        ++ lib.optional cfg.collabora.enable "${containers.opencloud-collabora.serviceName}.service";
+        docker = lib.optional (containerBackendName == "docker") "docker.service";
+      in
+      {
+        description = "Create the ${network} container network";
+        requiredBy = units;
+        before = units;
+        requires = docker;
+        after = [ "network.target" ] ++ docker;
+
+        serviceConfig.Type = "oneshot";
+        path = [ config.virtualisation.${containerBackendName}.package ];
+        script =
+          if containerBackendName == "podman" then
+            "podman network create --ignore ${network}"
+          else
+            "docker network inspect ${network} >/dev/null 2>&1 || docker network create ${network}";
+      };
 
     # Expose ports for container
     networking.firewall = lib.mkIf cfg.openFirewall {
