@@ -110,11 +110,6 @@ in
             mountpoint -q /persist || exit 1
             mkdir -p /persist/etc || exit 1
 
-            # On the first switch from Userborn, setup-etc would unlink the new account files.
-            if [[ -f /etc/.clean ]] && grep -qxE 'passwd|group|shadow' /etc/.clean; then
-              ${pkgs.gnused}/bin/sed -i -E '/^(passwd|group|shadow)$/d' /etc/.clean || exit 1
-            fi
-
             if [[ ! -e /etc/shadow && -e ${shadow} ]]; then
               ${copyShadow} ${shadow} /etc/shadow || exit 1
             fi
