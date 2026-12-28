@@ -9,6 +9,7 @@
 let
   cfg = config.modules.security;
   crowdsecDir = "/var/lib/crowdsec";
+  fail2banDir = "/var/lib/fail2ban";
   registrationDir = "/var/lib/crowdsec-firewall-bouncer-register";
   caddyEnabled = config.services.caddy.enable;
 in
@@ -164,6 +165,17 @@ in
           crowdsecDir
           registrationDir
         ];
+      })
+
+      (lib.mkIf (cfg.fail2ban.enable && config.modules.preservation.enable) {
+        preservation.preserveAt."/state".directories = [
+          {
+            directory = fail2banDir;
+            mode = "0750";
+          }
+        ];
+        # The first live switch must reopen SQLite on the new mount.
+        systemd.services.fail2ban.unitConfig.RequiresMountsFor = [ fail2banDir ];
       })
 
       (lib.mkIf cfg.fail2ban.enable {

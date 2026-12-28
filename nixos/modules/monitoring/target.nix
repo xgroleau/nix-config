@@ -6,6 +6,7 @@
 }:
 let
   cfg = config.modules.monitoring.target;
+  alloyDir = "/var/lib/private/alloy";
   containerSystemdCfg = cfg.containerSystemd;
   monitoredContainers = builtins.attrNames config.containers;
   containerSystemdEnabled = containerSystemdCfg.enable && monitoredContainers != [ ];
@@ -261,6 +262,20 @@ in
         environment.etc."alloy/config.alloy".source = ./config.alloy;
         systemd.services.alloy.environment.LOKI_URL = cfg.lokiAddress;
       }
+
+      (lib.mkIf config.modules.preservation.enable {
+        preservation.preserveAt."/state".directories = [
+          {
+            directory = alloyDir;
+            # DynamicUser maps Alloy's files to nobody on the host.
+            user = "nobody";
+            group = "nogroup";
+            configureParent = true;
+            parent.mode = "0700";
+          }
+        ];
+        systemd.services.alloy.unitConfig.RequiresMountsFor = [ alloyDir ];
+      })
 
       (lib.mkIf containerSystemdEnabled {
         systemd.tmpfiles.settings."prometheus-container-systemd-metrics" = {
