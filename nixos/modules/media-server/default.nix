@@ -203,7 +203,7 @@ in
           autoStart = true;
           dependsOn = [ "mediaserver-gluetun" ];
           #TODO:  Waiting on https://github.com/linuxserver/docker-deluge/issues/229
-          # image = "linuxserver/deluge:2.2.0@sha256:3556f1100d9ea06c26db0daf3cf395eb615355fde0526cdbf5520114be457752";
+          # image = "linuxserver/deluge:2.2.0@sha256:be7e2533d8dab5dca054352016393033a333c7162e7a3e5fb2c84104af21dae3";
           image = "linuxserver/deluge:2.2.0-r1-ls364";
           volumes = [
             "${delugeDir}:/config"
