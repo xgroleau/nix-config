@@ -5,7 +5,6 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
   permissions = {
     inherit (config.services.caddy) user group;
     mode = "0750";
@@ -78,16 +77,12 @@ in
     };
 
     systemd.services.caddy.serviceConfig.StateDirectoryMode = permissions.mode;
-    systemd.services.caddy.unitConfig = {
-      RequiresMountsFor = [ cfg.dataDir ];
-      AssertPathIsMountPoint = lib.mkIf preserveServices cfg.dataDir;
-    };
 
     # Caddy only picks up file mode changes when it reopens the log writer.
     systemd.services.caddy.restartTriggers = lib.mkIf crowdsecEnabled [ accessLogMode ];
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    modules.preservation.services.directories.caddy = permissions // {
+      directory = cfg.dataDir;
     };
 
     systemd.tmpfiles.settings.caddy = {
@@ -96,8 +91,6 @@ in
         mode = accessLogMode;
         group = config.services.caddy.group;
       };
-
-      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
     };
   };
 }

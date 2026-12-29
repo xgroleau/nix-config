@@ -7,12 +7,6 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
-  permissions = {
-    user = "root";
-    group = "postgres";
-    mode = "0710";
-  };
   cfg = config.modules.authentik;
   hostUsers = config.users;
 
@@ -122,13 +116,11 @@ in
     };
     users.groups.authentik = { };
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
-    };
-
-    systemd.services."container@authentik".unitConfig = lib.mkIf preserveServices {
-      AssertPathIsMountPoint = cfg.dataDir;
-      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    modules.preservation.services.directories."container@authentik" = {
+      directory = cfg.dataDir;
+      user = "root";
+      group = "postgres";
+      mode = "0710";
     };
 
     containers.authentik = {
@@ -528,8 +520,6 @@ in
     };
 
     systemd.tmpfiles.settings.authentik = {
-      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
-
       "${cfg.mediaDir}".d = {
         user = "authentik";
         group = "authentik";

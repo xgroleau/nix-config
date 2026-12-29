@@ -7,7 +7,6 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
   preserveState = config.modules.preservation.enable;
   permissions = {
     user = "opencloud";
@@ -16,10 +15,6 @@ let
   };
   cfg = config.modules.opencloud;
   owner = "${toString config.users.users.opencloud.uid}:${toString config.users.groups.opencloud.gid}";
-  directories = [
-    cfg.configDir
-    cfg.dataDir
-  ];
 
   network = "opencloud-bridge";
   containerBackendName = config.virtualisation.oci-containers.backend;
@@ -100,15 +95,11 @@ in
     };
     users.groups.opencloud = { };
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.configDir; }) ];
+    modules.preservation.services.directories."${containerBackendName}-opencloud" = permissions // {
+      directory = cfg.configDir;
     };
 
-    systemd.services."${containerBackendName}-opencloud".unitConfig = {
-      RequiresMountsFor = directories;
-      AssertPathIsMountPoint = lib.mkIf preserveServices cfg.configDir;
-      AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.configDir}/opencloud.yaml";
-    };
+    systemd.services."${containerBackendName}-opencloud".unitConfig.RequiresMountsFor = [ cfg.dataDir ];
 
     virtualisation.oci-containers = {
       containers = lib.mkMerge [
@@ -263,10 +254,7 @@ in
       ++ lib.optional cfg.collabora.enable cfg.collabora.collaboraPort;
     };
 
-    systemd.tmpfiles.settings.opencloud = {
-      "${cfg.configDir}".d = lib.mkIf (!preserveServices) permissions;
-      "${cfg.dataDir}".d = permissions;
-    };
+    systemd.tmpfiles.settings.opencloud."${cfg.dataDir}".d = permissions;
 
     modules.authentik.blueprints.opencloud = lib.mkIf config.modules.authentik.enable ''
       version: 1

@@ -8,7 +8,6 @@
 let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
-  duplicatiDir = "/var/lib/duplicati";
   duplicatiSources = [
     "/storage/backups"
     "/storage/documents"
@@ -30,7 +29,16 @@ in
   config = {
     # Custom modules
     modules = {
-      preservation.services.enable = true;
+      preservation.services = {
+        enable = true;
+        directories.duplicati = {
+          directory = "/var/lib/duplicati";
+          user = config.services.duplicati.user;
+          group = "duplicati";
+          mode = "0700";
+          fallback = "service";
+        };
+      };
 
       home = {
         enable = true;
@@ -252,14 +260,6 @@ in
       };
       "/services" = lib.mkIf config.modules.preservation.services.enable {
         persistentStoragePath = "/storage/services";
-        directories = [
-          {
-            directory = duplicatiDir;
-            user = config.services.duplicati.user;
-            group = "duplicati";
-            mode = "0700";
-          }
-        ];
       };
     };
 
@@ -311,10 +311,8 @@ in
       jellyfin.serviceConfig.InaccessiblePaths = [ "/storage${config.modules.media-server.downloadDir}" ];
 
       duplicati.unitConfig = {
-        RequiresMountsFor = [ duplicatiDir ] ++ duplicatiSources;
-        AssertPathIsMountPoint =
-          duplicatiSources ++ lib.optional config.modules.preservation.services.enable duplicatiDir;
-        AssertFileNotEmpty = "${duplicatiDir}/Duplicati-server.sqlite";
+        RequiresMountsFor = duplicatiSources;
+        AssertPathIsMountPoint = lib.mkBefore duplicatiSources;
       };
 
       borgbackup-job-unraid.unitConfig.RequiresMountsFor =

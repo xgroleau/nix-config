@@ -21,7 +21,6 @@ let
   backend = config.virtualisation.oci-containers.backend;
   delugeDir = "/var/lib/deluge";
   gluetunDir = "/var/lib/gluetun";
-  prowlarrDir = "/var/lib/private/prowlarr";
   prowlarrBackupDir = "${cfg.backupDir}/prowlarr";
   privateDirectory = user: {
     inherit user;
@@ -29,43 +28,31 @@ let
     mode = "0700";
   };
   stateDirectory = user: directory: privateDirectory user // { inherit directory; };
-  stateDirectories = [
-    (stateDirectory "deluge" delugeDir)
-    (stateDirectory "root" gluetunDir)
-    (stateDirectory "jellyfin" jellyfin.dataDir)
-    (
-      (stateDirectory "prowlarr" prowlarrDir)
-      // {
-        configureParent = true;
-        parent.mode = "0700";
-      }
-    )
-    (stateDirectory "radarr" radarr.dataDir)
-    (stateDirectory "readarr" readarr.dataDir)
-    (stateDirectory "seerr" seerr.configDir)
-    (stateDirectory "sonarr" sonarr.dataDir)
-  ];
-  # Starting with an empty bind mount would initialize a new library.
-  requireState =
-    directory: file:
-    lib.optionalAttrs preserveServices {
-      AssertPathIsMountPoint = directory;
-      AssertFileNotEmpty = "${directory}/${file}";
+  serviceDirectory = user: directory: stateDirectory user directory // { fallback = "service"; };
+  stateDirectories = {
+    "${backend}-mediaserver-deluge" = stateDirectory "deluge" delugeDir;
+    "${backend}-mediaserver-gluetun" = stateDirectory "root" gluetunDir;
+    jellyfin = serviceDirectory jellyfin.user jellyfin.dataDir;
+    prowlarr = serviceDirectory "prowlarr" "/var/lib/private/prowlarr" // {
+      parentMode = "0700";
     };
+    radarr = serviceDirectory radarr.user radarr.dataDir;
+    readarr = serviceDirectory readarr.user readarr.dataDir;
+    seerr = stateDirectory "seerr" seerr.configDir;
+    sonarr = serviceDirectory sonarr.user sonarr.dataDir;
+  };
   importerDependencies = [
     "network-online.target"
     "${backend}-mediaserver-deluge.service"
   ];
-  importerService = directory: database: {
+  importerService = {
     wants = importerDependencies;
     after = importerDependencies;
-    unitConfig = requireState directory database // {
-      RequiresMountsFor = [
-        cfg.mediaDir
-        cfg.downloadDir
-        cfg.backupDir
-      ];
-    };
+    unitConfig.RequiresMountsFor = [
+      cfg.mediaDir
+      cfg.downloadDir
+      cfg.backupDir
+    ];
     # Importers need group write access to hardlink downloads owned by Deluge.
     serviceConfig.UMask = lib.mkForce "0007";
   };
@@ -108,17 +95,16 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    modules.media-server.backupPaths = map (
-      { directory, ... }: if preserveServices then "${servicesDir}${directory}" else directory
-    ) stateDirectories;
+    modules.media-server.backupPaths = lib.sort builtins.lessThan (
+      map ({ directory, ... }: if preserveServices then "${servicesDir}${directory}" else directory) (
+        lib.attrValues stateDirectories
+      )
+    );
 
-    preservation.preserveAt = {
-      "/services" = lib.mkIf preserveServices {
-        directories = stateDirectories;
-      };
-      "/state" = lib.mkIf preserveState {
-        directories = [ (stateDirectory jellyfin.user jellyfin.cacheDir) ];
-      };
+    modules.preservation.services.directories = stateDirectories;
+
+    preservation.preserveAt."/state" = lib.mkIf preserveState {
+      directories = [ (stateDirectory jellyfin.user jellyfin.cacheDir) ];
     };
 
     # The service modules already create these mount points.
@@ -126,10 +112,7 @@ in
       lib.optionals preserveServices [
         readarr.dataDir
         radarr.dataDir
-        seerr.configDir
         jellyfin.dataDir
-        delugeDir
-        gluetunDir
       ]
       ++ lib.optional preserveState jellyfin.cacheDir
     ) (_: lib.mkForce { });
@@ -234,14 +217,11 @@ in
     };
 
     systemd.tmpfiles.settings.media-server = {
-      "${seerr.configDir}".d = privateDirectory "seerr";
       "${prowlarrBackupDir}".d = privateDirectory "prowlarr";
       "${prowlarrBackupDir}/scheduled".d = privateDirectory "prowlarr";
       "${cfg.backupDir}/radarr".d = privateDirectory radarr.user;
       "${cfg.backupDir}/sonarr".d = privateDirectory sonarr.user;
       "${cfg.backupDir}/readarr".d = privateDirectory readarr.user;
-      "${delugeDir}".d = privateDirectory "deluge";
-      "${gluetunDir}".d = privateDirectory "root";
 
       "${cfg.downloadDir}".d = {
         inherit group;
@@ -312,17 +292,8 @@ in
     };
 
     systemd.services = {
-      "${backend}-mediaserver-gluetun".unitConfig = {
-        RequiresMountsFor = [ gluetunDir ];
-        AssertPathIsMountPoint = lib.mkIf preserveServices gluetunDir;
-      };
       "${backend}-mediaserver-deluge" = {
-        unitConfig = requireState delugeDir "core.conf" // {
-          RequiresMountsFor = [
-            delugeDir
-            cfg.downloadDir
-          ];
-        };
+        unitConfig.RequiresMountsFor = [ cfg.downloadDir ];
         # The container starts before the web API. A timeout should still let importers start.
         serviceConfig.ExecStartPost =
           "-${lib.getExe pkgs.curl} --silent --show-error --fail --output /dev/null"
@@ -330,43 +301,29 @@ in
           + " http://127.0.0.1:8112/";
       };
 
-      radarr = importerService radarr.dataDir "radarr.db";
-      sonarr = importerService sonarr.dataDir "sonarr.db";
+      radarr = importerService;
+      sonarr = importerService;
       readarr = lib.mkMerge [
-        (importerService readarr.dataDir "readarr.db")
-        {
-          unitConfig.RequiresMountsFor = [ readarr.dataDir ];
-          serviceConfig.PrivateTmp = true;
-        }
+        importerService
+        { serviceConfig.PrivateTmp = true; }
       ];
       prowlarr = {
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];
-        unitConfig = requireState prowlarrDir "prowlarr.db" // {
-          RequiresMountsFor = [
-            prowlarrDir
-            prowlarrBackupDir
-          ];
-        };
+        unitConfig.RequiresMountsFor = [ prowlarrBackupDir ];
         serviceConfig = {
           ReadWritePaths = [ prowlarrBackupDir ];
           StateDirectoryMode = "0700";
           UMask = "0077";
         };
       };
-      seerr.unitConfig = requireState seerr.configDir "db/db.sqlite3";
       seerr.serviceConfig = {
         ReadWritePaths = [ seerr.configDir ];
         StateDirectory = lib.mkForce null;
         UMask = "0077";
       };
       jellyfin = {
-        unitConfig = requireState jellyfin.dataDir "data/jellyfin.db" // {
-          RequiresMountsFor = [
-            jellyfin.dataDir
-            cfg.mediaDir
-          ];
-        };
+        unitConfig.RequiresMountsFor = [ cfg.mediaDir ];
         serviceConfig = {
           UMask = lib.mkForce "0007";
           InaccessiblePaths = [ cfg.downloadDir ];

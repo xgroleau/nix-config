@@ -5,12 +5,11 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
+  cfg = config.modules.ntfy;
   permissions = {
     inherit (config.services.ntfy-sh) user group;
     mode = "0750";
   };
-  cfg = config.modules.ntfy;
 in
 {
 
@@ -50,14 +49,8 @@ in
       gid = 969;
     };
 
-    systemd.services.ntfy-sh = {
-      serviceConfig.ReadWritePaths = [ cfg.dataDir ];
-      unitConfig = {
-        RequiresMountsFor = [ cfg.dataDir ];
-        AssertPathIsMountPoint = lib.mkIf preserveServices cfg.dataDir;
-        AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.dataDir}/auth.db";
-      };
-    };
+    systemd.services.ntfy-sh.serviceConfig.ReadWritePaths = [ cfg.dataDir ];
+
     services.ntfy-sh = {
       enable = true;
       environmentFile = cfg.envFile;
@@ -71,30 +64,15 @@ in
         enable-login = true;
         enable-reservations = true;
       };
-
     };
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    modules.preservation.services.directories.ntfy-sh = permissions // {
+      directory = cfg.dataDir;
     };
 
     systemd.tmpfiles.settings.ntfy = {
-      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
-
-      "${cfg.dataDir}/cache" = {
-        d = {
-          mode = "0750";
-          user = config.services.ntfy-sh.user;
-          group = config.services.ntfy-sh.group;
-        };
-      };
-      "${cfg.dataDir}/cache/attachments" = {
-        d = {
-          mode = "0750";
-          user = config.services.ntfy-sh.user;
-          group = config.services.ntfy-sh.group;
-        };
-      };
+      "${cfg.dataDir}/cache".d = permissions;
+      "${cfg.dataDir}/cache/attachments".d = permissions;
     };
   };
 }

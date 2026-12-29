@@ -7,7 +7,6 @@
 
 let
 
-  preserveServices = config.modules.preservation.services.enable;
   preserveState = config.modules.preservation.enable;
   valkeyDir = "/var/lib/immich/valkey";
   permissions = {
@@ -169,41 +168,30 @@ in
       };
     };
 
-    preservation.preserveAt = {
-      "/services" = lib.mkIf preserveServices {
-        directories = [
-          (permissions // { directory = cfg.configDir; })
-          (permissions // { directory = cfg.databaseDir; })
-        ];
+    modules.preservation.services.directories = {
+      "${containerBackendName}-immich-server" = permissions // {
+        directory = cfg.configDir;
       };
-      "/state" = lib.mkIf preserveState {
-        directories = [ (permissions // { directory = valkeyDir; }) ];
+      "${containerBackendName}-immich-postgres" = permissions // {
+        directory = cfg.databaseDir;
       };
     };
 
+    preservation.preserveAt."/state" = lib.mkIf preserveState {
+      directories = [ (permissions // { directory = valkeyDir; }) ];
+    };
+
     systemd = {
-      services."${containerBackendName}-immich-server".unitConfig = {
-        RequiresMountsFor = [
-          cfg.configDir
-          cfg.dataDir
-        ];
-        AssertPathIsMountPoint = lib.mkIf preserveServices cfg.configDir;
-      };
+      services."${containerBackendName}-immich-server".unitConfig.RequiresMountsFor = [ cfg.dataDir ];
 
       services."${containerBackendName}-immich-valkey".unitConfig = lib.mkIf preserveState {
         RequiresMountsFor = [ valkeyDir ];
         AssertPathIsMountPoint = valkeyDir;
       };
 
-      services."${containerBackendName}-immich-postgres" = {
-        unitConfig = {
-          RequiresMountsFor = [ cfg.databaseDir ];
-          AssertPathIsMountPoint = lib.mkIf preserveServices cfg.databaseDir;
-          AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.databaseDir}/PG_VERSION";
-        };
-
-        serviceConfig.TimeoutStartSec = lib.mkIf (containerBackendName == "podman") (lib.mkForce "5min");
-      };
+      services."${containerBackendName}-immich-postgres".serviceConfig.TimeoutStartSec = lib.mkIf (
+        containerBackendName == "podman"
+      ) (lib.mkForce "5min");
 
       # Backing up
       timers.immich-postgres-backup = {
@@ -276,16 +264,12 @@ in
     };
 
     systemd.tmpfiles.settings.immich = {
-      "${cfg.configDir}".d = lib.mkIf (!preserveServices) permissions;
-      "${cfg.databaseDir}".d = lib.mkIf (!preserveServices) permissions;
       "${cfg.dataDir}".d = permissions;
 
-      "${cfg.backupDir}" = {
-        d = {
-          mode = "0700";
-          user = "root";
-          group = "root";
-        };
+      "${cfg.backupDir}".d = {
+        mode = "0700";
+        user = "root";
+        group = "root";
       };
     };
 

@@ -5,12 +5,6 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
-  permissions = {
-    user = "mealie";
-    group = "mealie";
-    mode = "0700";
-  };
   cfg = config.modules.mealie;
 in
 
@@ -87,24 +81,18 @@ in
       // cfg.settings;
     };
 
-    systemd.services.mealie = {
-      unitConfig = {
-        RequiresMountsFor = [ cfg.dataDir ];
-        AssertPathIsMountPoint = lib.mkIf preserveServices cfg.dataDir;
-        AssertFileNotEmpty = lib.mkIf preserveServices "${cfg.dataDir}/mealie.db";
-      };
-      serviceConfig = {
-        ReadWritePaths = [ cfg.dataDir ];
-        StateDirectory = lib.mkForce null;
-        UMask = "0077";
-      };
+    systemd.services.mealie.serviceConfig = {
+      ReadWritePaths = [ cfg.dataDir ];
+      StateDirectory = lib.mkForce null;
+      UMask = "0077";
     };
 
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
+    modules.preservation.services.directories.mealie = {
+      directory = cfg.dataDir;
+      user = "mealie";
+      group = "mealie";
+      mode = "0700";
     };
-
-    systemd.tmpfiles.settings.mealie."${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
 
     modules.authentik.blueprints.mealie = lib.mkIf config.modules.authentik.enable ''
       version: 1

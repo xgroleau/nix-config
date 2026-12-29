@@ -10,7 +10,6 @@ let
   cfg = config.modules.security;
   crowdsecDir = "/var/lib/crowdsec";
   fail2banDir = "/var/lib/fail2ban";
-  registrationDir = "/var/lib/crowdsec-firewall-bouncer-register";
   caddyEnabled = config.services.caddy.enable;
 in
 {
@@ -130,41 +129,28 @@ in
 
         users.users.crowdsec.extraGroups = lib.mkIf caddyEnabled [ config.services.caddy.group ];
         systemd.services.crowdsec.after = lib.mkIf caddyEnabled [ "caddy.service" ];
-      })
 
-      (lib.mkIf (cfg.crowdsec.enable && config.modules.preservation.services.enable) {
-        preservation.preserveAt."/services".directories = [
-          {
+        modules.preservation.services.directories = {
+          crowdsec = {
             directory = crowdsecDir;
             user = "crowdsec";
             group = "crowdsec";
             mode = "0755";
-          }
-          {
-            directory = registrationDir;
+            fallback = "service";
+            additionalUnits = [
+              "crowdsec-firewall-bouncer-register"
+              "crowdsec-firewall-bouncer"
+            ];
+          };
+          crowdsec-firewall-bouncer-register = {
+            directory = "/var/lib/crowdsec-firewall-bouncer-register";
             user = "crowdsec";
             group = "crowdsec";
             mode = "0755";
-          }
-        ];
-
-        systemd.services.crowdsec.unitConfig = {
-          RequiresMountsFor = [ crowdsecDir ];
-          AssertPathIsMountPoint = crowdsecDir;
-          AssertFileNotEmpty = "${crowdsecDir}/state/local_api_credentials.yaml";
+            fallback = "service";
+            additionalUnits = [ "crowdsec-firewall-bouncer" ];
+          };
         };
-        systemd.services.crowdsec-firewall-bouncer-register.unitConfig = {
-          RequiresMountsFor = [
-            registrationDir
-            crowdsecDir
-          ];
-          AssertPathIsMountPoint = registrationDir;
-          AssertFileNotEmpty = "${registrationDir}/api-key.cred";
-        };
-        systemd.services.crowdsec-firewall-bouncer.unitConfig.RequiresMountsFor = [
-          crowdsecDir
-          registrationDir
-        ];
       })
 
       (lib.mkIf (cfg.fail2ban.enable && config.modules.preservation.enable) {

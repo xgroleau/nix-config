@@ -6,12 +6,6 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
-  permissions = {
-    user = "root";
-    group = "root";
-    mode = "0711";
-  };
   cfg = config.modules.miniflux;
   postgresqlPort = 5434;
 in
@@ -56,13 +50,11 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
-    };
-
-    systemd.services."container@miniflux".unitConfig = lib.mkIf preserveServices {
-      AssertPathIsMountPoint = cfg.dataDir;
-      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    modules.preservation.services.directories."container@miniflux" = {
+      directory = cfg.dataDir;
+      user = "root";
+      group = "root";
+      mode = "0711";
     };
 
     containers.miniflux = {
@@ -132,15 +124,10 @@ in
           PGPORT = toString postgresqlPort;
         };
 
-        # Create the sub folder
-        systemd.tmpfiles.settings.miniflux = {
-          "${cfg.dataDir}/postgres" = {
-            d = {
-              user = "postgres";
-              group = "postgres";
-              mode = "750";
-            };
-          };
+        systemd.tmpfiles.settings.miniflux."${cfg.dataDir}/postgres".d = {
+          user = "postgres";
+          group = "postgres";
+          mode = "750";
         };
 
         system.stateVersion = "23.11";
@@ -234,18 +221,10 @@ in
       gid = config.ids.gids.postgres;
     };
 
-    # Create the folder if it doesn't exist
-    systemd.tmpfiles.settings.miniflux = {
-      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
-
-      "${cfg.backupDir}" = {
-        d = {
-          user = "postgres";
-          group = "postgres";
-          mode = "700";
-        };
-      };
+    systemd.tmpfiles.settings.miniflux."${cfg.backupDir}".d = {
+      user = "postgres";
+      group = "postgres";
+      mode = "700";
     };
-
   };
 }

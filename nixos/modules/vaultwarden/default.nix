@@ -6,13 +6,7 @@
 }:
 
 let
-  stateDir = "/var/lib/vaultwarden";
   cfg = config.modules.vaultwarden;
-  vaultwardenMount = lib.mkIf config.modules.preservation.services.enable {
-    RequiresMountsFor = [ stateDir ];
-    AssertPathIsMountPoint = stateDir;
-    AssertFileNotEmpty = "${stateDir}/db.sqlite3";
-  };
 in
 
 {
@@ -57,18 +51,14 @@ in
       gid = 970;
     };
 
-    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
-      "/services".directories = [
-        {
-          directory = stateDir;
-          user = "vaultwarden";
-          group = "vaultwarden";
-          mode = "0700";
-        }
-      ];
+    modules.preservation.services.directories.vaultwarden = {
+      directory = "/var/lib/vaultwarden";
+      user = "vaultwarden";
+      group = "vaultwarden";
+      mode = "0700";
+      fallback = "service";
+      additionalUnits = [ "backup-vaultwarden" ];
     };
-
-    systemd.services.vaultwarden.unitConfig = vaultwardenMount;
 
     services.vaultwarden = {
       enable = true;
@@ -88,10 +78,7 @@ in
 
     systemd.tmpfiles.settings."10-vaultwarden"."${cfg.backupDir}".d.mode = lib.mkForce "0700";
     systemd.services.backup-vaultwarden = {
-      unitConfig = lib.mkMerge [
-        vaultwardenMount
-        { RequiresMountsFor = [ cfg.backupDir ]; }
-      ];
+      unitConfig.RequiresMountsFor = [ cfg.backupDir ];
       serviceConfig.UMask = "0077";
     };
 

@@ -6,14 +6,13 @@
 }:
 
 let
-  preserveServices = config.modules.preservation.services.enable;
-  permissions = {
-    user = "paperless";
-    group = "paperless";
-    mode = "0750";
-  };
   cfg = config.modules.paperlessNgx;
   postgresqlPort = 5433;
+  mediaPermissions = {
+    user = "paperless";
+    group = "paperless";
+    mode = "750";
+  };
 in
 {
 
@@ -66,13 +65,11 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
-    preservation.preserveAt = lib.mkIf preserveServices {
-      "/services".directories = [ (permissions // { directory = cfg.dataDir; }) ];
-    };
-
-    systemd.services."container@paperlessNgx".unitConfig = lib.mkIf preserveServices {
-      AssertPathIsMountPoint = cfg.dataDir;
-      AssertFileNotEmpty = "${cfg.dataDir}/postgres/PG_VERSION";
+    modules.preservation.services.directories."container@paperlessNgx" = {
+      directory = cfg.dataDir;
+      user = "paperless";
+      group = "paperless";
+      mode = "0750";
     };
 
     containers.paperlessNgx = {
@@ -162,15 +159,10 @@ in
         # that the dir is no longer world-accessible
         users.users.postgres.extraGroups = [ "paperless" ];
 
-        # Create the sub folder
-        systemd.tmpfiles.settings.paperlessNgx = {
-          "${cfg.dataDir}/postgres" = {
-            d = {
-              user = "postgres";
-              group = "postgres";
-              mode = "750";
-            };
-          };
+        systemd.tmpfiles.settings.paperlessNgx."${cfg.dataDir}/postgres".d = {
+          user = "postgres";
+          group = "postgres";
+          mode = "750";
         };
 
         system.stateVersion = "23.11";
@@ -277,32 +269,13 @@ in
             group: !Find [authentik_core.group, [name, cloud]]
     '';
 
-    # Create the folder if it doesn't exist
     systemd.tmpfiles.settings.paperlessNgx = {
-      "${cfg.dataDir}".d = lib.mkIf (!preserveServices) permissions;
-
-      "${cfg.mediaDir}" = {
-        d = {
-          user = "paperless";
-          group = "paperless";
-          mode = "750";
-        };
-      };
-
-      "${cfg.backupDir}" = {
-        d = {
-          user = "postgres";
-          group = "postgres";
-          mode = "700";
-        };
-      };
-
-      "${cfg.consumptionDir}" = {
-        d = {
-          user = "paperless";
-          group = "paperless";
-          mode = "750";
-        };
+      "${cfg.mediaDir}".d = mediaPermissions;
+      "${cfg.consumptionDir}".d = mediaPermissions;
+      "${cfg.backupDir}".d = {
+        user = "postgres";
+        group = "postgres";
+        mode = "700";
       };
     };
   };

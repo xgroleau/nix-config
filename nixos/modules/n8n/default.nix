@@ -6,7 +6,6 @@
 }:
 
 let
-  stateDir = "/var/lib/private/n8n";
   cfg = config.modules.n8n;
 in
 {
@@ -26,22 +25,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    preservation.preserveAt = lib.mkIf config.modules.preservation.services.enable {
-      "/services".directories = [
-        {
-          directory = stateDir;
-          # systemd maps the dynamic user to nobody on the host.
-          user = "nobody";
-          group = "nogroup";
-          mode = "0755";
-        }
-      ];
-    };
-
-    systemd.services.n8n.unitConfig = lib.mkIf config.modules.preservation.services.enable {
-      RequiresMountsFor = [ stateDir ];
-      AssertPathIsMountPoint = stateDir;
-      AssertFileNotEmpty = "${stateDir}/.n8n/database.sqlite";
+    modules.preservation.services.directories.n8n = {
+      directory = "/var/lib/private/n8n";
+      # systemd maps the dynamic user to nobody on the host.
+      user = "nobody";
+      group = "nogroup";
+      mode = "0755";
+      fallback = "service";
     };
 
     services.n8n = {

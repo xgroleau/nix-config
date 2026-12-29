@@ -7,6 +7,26 @@
 
 let
   cfg = config.modules.preservation;
+  serviceDirectories = lib.attrValues cfg.services.directories;
+  directorySettings = dir: { inherit (dir) user group mode; };
+  preservedDirectory =
+    dir:
+    directorySettings dir
+    // {
+      inherit (dir) directory;
+    }
+    // lib.optionalAttrs (dir.parentMode != null) {
+      configureParent = true;
+      parent.mode = dir.parentMode;
+    };
+  serviceChecks =
+    name: dir:
+    lib.genAttrs ([ name ] ++ dir.additionalUnits) (_: {
+      unitConfig = {
+        RequiresMountsFor = lib.mkBefore [ dir.directory ];
+        AssertPathIsMountPoint = [ dir.directory ];
+      };
+    });
   logrotateState = "/state/var/lib/logrotate.status";
   shadow = "/persist/etc/shadow";
   copyShadow = pkgs.writeShellScript "copy-shadow" ''
@@ -44,11 +64,57 @@ in
     enable = lib.mkEnableOption "system persistence under /persist and /state";
 
     services.enable = lib.mkEnableOption "service persistence";
+
+    services.directories = lib.mkOption {
+      description = "State directories keyed by systemd service name.";
+      default = { };
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            directory = lib.mkOption { type = lib.types.path; };
+            user = lib.mkOption { type = lib.types.str; };
+            group = lib.mkOption { type = lib.types.str; };
+            mode = lib.mkOption { type = lib.types.str; };
+            fallback = lib.mkOption {
+              description = "Who creates the local directory when service persistence is disabled.";
+              type = lib.types.enum [
+                "tmpfiles"
+                "service"
+              ];
+              default = "tmpfiles";
+            };
+            parentMode = lib.mkOption {
+              description = "Optional permission mode for the parent of a preserved directory.";
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+            };
+            additionalUnits = lib.mkOption {
+              description = "Other systemd services that require this mount.";
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+            };
+          };
+        }
+      );
+    };
   };
 
   config = lib.mkMerge [
     (lib.mkIf (cfg.enable || cfg.services.enable) {
       preservation.enable = true;
+    })
+
+    (lib.mkIf cfg.services.enable {
+      preservation.preserveAt."/services".directories = map preservedDirectory serviceDirectories;
+      systemd.services = lib.mkMerge (lib.mapAttrsToList serviceChecks cfg.services.directories);
+    })
+
+    (lib.mkIf (!cfg.services.enable) {
+      systemd.tmpfiles.settings = lib.mkMerge (
+        map (dir: {
+          preservation."${dir.directory}".d = directorySettings dir;
+        }) (lib.filter (dir: dir.fallback == "tmpfiles") serviceDirectories)
+      );
     })
 
     (lib.mkIf cfg.enable {
