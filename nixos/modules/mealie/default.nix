@@ -87,6 +87,8 @@ in
       UMask = "0077";
     };
 
+    modules.backups.paths = [ cfg.dataDir ];
+
     modules.preservation.services.directories.mealie = {
       directory = cfg.dataDir;
       user = "mealie";

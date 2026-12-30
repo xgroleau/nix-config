@@ -1,21 +1,16 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 
 let
   domain = "xgroleau.com";
   mkLocalHost = port: "localhost:${toString port}";
-  duplicatiSources = [
+  backupFileSystems = [
     "/storage/backups"
     "/storage/documents"
     "/storage/services"
-  ];
-  borgStateDirs = [
-    "/root/.ssh"
-    "/root/.config/borg"
   ];
 in
 {
@@ -29,6 +24,21 @@ in
   config = {
     # Custom modules
     modules = {
+      backups = {
+        enable = true;
+        fileSystems = backupFileSystems;
+        paths = [
+          "/storage/documents"
+          "/storage/backups"
+        ];
+
+        borg.unraid = {
+          repo = "ssh://borg@unraid:2222/backup/sheogorath";
+          encryption.mode = "none";
+          startAt = "*-*-* 04:00:00";
+        };
+      };
+
       preservation.services = {
         enable = true;
         directories.duplicati = {
@@ -252,45 +262,12 @@ in
       # Downloads and libraries need a single mount for hardlinks.
       "/storage".directories = [ "/media" ];
 
-      "/persist" = lib.mkIf config.modules.preservation.enable {
-        directories = map (directory: {
-          inherit directory;
-          mode = "0700";
-        }) borgStateDirs;
-      };
       "/services" = lib.mkIf config.modules.preservation.services.enable {
         persistentStoragePath = "/storage/services";
       };
     };
 
     services = {
-
-      borgbackup.jobs."unraid" = {
-        paths = [
-          "/storage/documents"
-          "/storage/backups"
-          config.modules.authentik.mediaDir
-          config.modules.immich.configDir
-          config.modules.mealie.dataDir
-          config.modules.opencloud.configDir
-        ]
-        ++ config.modules.media-server.backupPaths;
-        exclude = [ ];
-        repo = "ssh://borg@unraid:2222/backup/sheogorath";
-        encryption = {
-          mode = "none";
-        };
-        environment.BORG_RSH = "ssh -i /etc/ssh/ssh_host_ed25519_key";
-        compression = "auto,lzma";
-        startAt = "*-*-* 04:00:00";
-        failOnWarnings = false;
-        postHook = ''
-          if [ $exitStatus -ne 0 ]; then
-             echo -e "From: sheogorath@gmx.com\nTo: xavgroleau@gmail.com\nSubject: Borg unraid\n\nFailed to backup borg job unraid with exitcode $exitStatus\n" | ${pkgs.msmtp}/bin/msmtp -a default xavgroleau@gmail.com
-          fi
-        '';
-      };
-
       cloudflare-dyndns = {
         enable = true;
         deleteMissing = false;
@@ -311,13 +288,10 @@ in
       jellyfin.serviceConfig.InaccessiblePaths = [ "/storage${config.modules.media-server.downloadDir}" ];
 
       duplicati.unitConfig = {
-        RequiresMountsFor = duplicatiSources;
-        AssertPathIsMountPoint = lib.mkBefore duplicatiSources;
+        RequiresMountsFor = backupFileSystems;
+        AssertPathIsMountPoint = lib.mkBefore backupFileSystems;
       };
 
-      borgbackup-job-unraid.unitConfig.RequiresMountsFor =
-        config.services.borgbackup.jobs.unraid.paths
-        ++ lib.optionals config.modules.preservation.enable borgStateDirs;
       cloudflare-dyndns = {
         wants = [ "network-online.target" ];
         after = [ "network-online.target" ];

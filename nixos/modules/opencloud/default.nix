@@ -95,6 +95,16 @@ in
     };
     users.groups.opencloud = { };
 
+    modules.backups = {
+      paths = [
+        cfg.configDir
+        cfg.dataDir
+      ];
+      stopDuringSnapshot = [
+        "${config.virtualisation.oci-containers.containers.opencloud.serviceName}.service"
+      ];
+    };
+
     modules.preservation.services.directories."${containerBackendName}-opencloud" = permissions // {
       directory = cfg.configDir;
     };

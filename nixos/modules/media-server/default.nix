@@ -8,7 +8,6 @@
 let
   cfg = config.modules.media-server;
   preserveServices = config.modules.preservation.services.enable;
-  servicesDir = config.preservation.preserveAt."/services".persistentStoragePath;
   preserveState = config.modules.preservation.enable;
   inherit (config.services)
     jellyfin
@@ -22,6 +21,12 @@ let
   delugeDir = "/var/lib/deluge";
   gluetunDir = "/var/lib/gluetun";
   prowlarrBackupDir = "${cfg.backupDir}/prowlarr";
+  backupDirectories = {
+    "${prowlarrBackupDir}".d = privateDirectory "prowlarr";
+    "${cfg.backupDir}/radarr".d = privateDirectory radarr.user;
+    "${cfg.backupDir}/sonarr".d = privateDirectory sonarr.user;
+    "${cfg.backupDir}/readarr".d = privateDirectory readarr.user;
+  };
   privateDirectory = user: {
     inherit user;
     inherit (config.users.users.${user}) group;
@@ -67,12 +72,6 @@ in
 
     openFirewall = lib.mkEnableOption "Open the required ports in the firewall";
 
-    backupPaths = lib.mkOption {
-      type = listOf path;
-      readOnly = true;
-      description = "Paths to back up for the media services.";
-    };
-
     backupDir = lib.mkOption {
       type = types.str;
       description = "Parent directory for application backups.";
@@ -95,11 +94,10 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    modules.media-server.backupPaths = lib.sort builtins.lessThan (
-      map ({ directory, ... }: if preserveServices then "${servicesDir}${directory}" else directory) (
-        lib.attrValues stateDirectories
-      )
-    );
+    # Keep the backing paths used in existing media archives.
+    modules.backups.paths =
+      lib.attrNames backupDirectories
+      ++ map (dir: config.lib.backups.servicePath dir.directory) (lib.attrValues stateDirectories);
 
     modules.preservation.services.directories = stateDirectories;
 
@@ -216,12 +214,8 @@ in
       ];
     };
 
-    systemd.tmpfiles.settings.media-server = {
-      "${prowlarrBackupDir}".d = privateDirectory "prowlarr";
+    systemd.tmpfiles.settings.media-server = backupDirectories // {
       "${prowlarrBackupDir}/scheduled".d = privateDirectory "prowlarr";
-      "${cfg.backupDir}/radarr".d = privateDirectory radarr.user;
-      "${cfg.backupDir}/sonarr".d = privateDirectory sonarr.user;
-      "${cfg.backupDir}/readarr".d = privateDirectory readarr.user;
 
       "${cfg.downloadDir}".d = {
         inherit group;

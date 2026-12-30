@@ -8,6 +8,7 @@
     ./ark-survival-ascended
     ./attic
     ./authentik
+    ./backups
     ./caddy
     ./docker
     ./duckdns

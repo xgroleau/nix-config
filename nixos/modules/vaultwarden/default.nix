@@ -51,6 +51,8 @@ in
       gid = 970;
     };
 
+    modules.backups.paths = [ cfg.backupDir ];
+
     modules.preservation.services.directories.vaultwarden = {
       directory = "/var/lib/vaultwarden";
       user = "vaultwarden";

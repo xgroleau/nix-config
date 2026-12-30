@@ -65,6 +65,12 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
+    modules.backups.paths = [
+      cfg.mediaDir
+      cfg.consumptionDir
+      cfg.backupDir
+    ];
+
     modules.preservation.services.directories."container@paperlessNgx" = {
       directory = cfg.dataDir;
       user = "paperless";

@@ -168,6 +168,12 @@ in
       };
     };
 
+    modules.backups.paths = [
+      cfg.configDir
+      cfg.dataDir
+      cfg.backupDir
+    ];
+
     modules.preservation.services.directories = {
       "${containerBackendName}-immich-server" = permissions // {
         directory = cfg.configDir;

@@ -50,6 +50,8 @@ in
 
   # We use a contianer so other services can have a different PG version
   config = lib.mkIf cfg.enable {
+    modules.backups.paths = [ cfg.backupDir ];
+
     modules.preservation.services.directories."container@miniflux" = {
       directory = cfg.dataDir;
       user = "root";

@@ -116,6 +116,11 @@ in
     };
     users.groups.authentik = { };
 
+    modules.backups.paths = [
+      cfg.mediaDir
+      cfg.backupDir
+    ];
+
     modules.preservation.services.directories."container@authentik" = {
       directory = cfg.dataDir;
       user = "root";
